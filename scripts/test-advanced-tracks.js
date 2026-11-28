@@ -3,7 +3,8 @@
  */
 const http = require('http');
 
-const BASE_URL = 'http://localhost:3000';
+const PORT = process.env.PORT || 5000;
+const BASE_URL = `http://localhost:${PORT}`;
 
 function postJson(urlPath, data) {
   return new Promise((resolve, reject) => {
@@ -105,7 +106,7 @@ async function runAllTests() {
     );
 
     // Test 3: Incremental Delta Scanner
-    const testDeltaUrl = `http://localhost:3000/assets/js/security-intelligence.js?t=${Date.now()}`;
+    const testDeltaUrl = `${BASE_URL}/assets/js/security-intelligence.js?t=${Date.now()}`;
     const delta1 = await postJson('/api/scans/delta/evaluate', { url: testDeltaUrl });
     const delta2 = await postJson('/api/scans/delta/evaluate', { url: testDeltaUrl });
     assert(
@@ -149,7 +150,7 @@ async function runAllTests() {
 
     // Test 6: API Introspection
     const introRes = await postJson('/api/scans/introspection/audit', {
-      url: 'http://localhost:3000',
+      url: BASE_URL,
     });
     assert(
       introRes.status === 200 && introRes.data.success !== undefined,
@@ -194,7 +195,7 @@ async function runAllTests() {
       </html>
     `;
     const jsScrape = await postJson('/api/scans/recon/js-scrape', {
-      scriptUrl: 'http://localhost:3000/assets/js/app.js',
+      scriptUrl: `${BASE_URL}/assets/js/app.js`,
     });
     assert(
       jsScrape.status === 200 && Array.isArray(jsScrape.data.result?.endpoints),
@@ -224,7 +225,7 @@ async function runAllTests() {
     // Test 11: Custom YAML Detection Template Engine
     const tplBuiltin = await getJson('/api/scans/templates/builtin');
     const tplExec = await postJson('/api/scans/templates/execute', {
-      targetUrl: 'http://localhost:3000',
+      targetUrl: BASE_URL,
     });
     assert(
       tplBuiltin.status === 200 && tplBuiltin.data.count >= 4 && tplExec.status === 200,

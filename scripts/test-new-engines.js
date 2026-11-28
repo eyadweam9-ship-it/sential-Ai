@@ -1,11 +1,12 @@
 const http = require('http');
+const PORT = process.env.PORT || 5000;
 
 async function postJson(path, body) {
   return new Promise((resolve, reject) => {
     const data = JSON.stringify(body);
     const req = http.request({
       hostname: 'localhost',
-      port: 3000,
+      port: PORT,
       path,
       method: 'POST',
       headers: {
@@ -31,7 +32,7 @@ async function postJson(path, body) {
 
 async function getJson(path) {
   return new Promise((resolve, reject) => {
-    http.get(`http://localhost:3000${path}`, (res) => {
+    http.get(`http://localhost:${PORT}${path}`, (res) => {
       let raw = '';
       res.on('data', chunk => raw += chunk);
       res.on('end', () => {
