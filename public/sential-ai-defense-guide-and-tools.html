@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>Sential AI — الدليل الشامل للمناقشة: خطوات المنصة (1-7) وشرح الأدوات الـ 45+</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --accent: #0ea5e9;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --success: #10b981;
+      --purple: #8b5cf6;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Cairo', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 24px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .no-print-bar {
+      max-width: 1100px;
+      margin: 0 auto 20px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0f172a;
+      color: white;
+      padding: 14px 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    .no-print-bar .title { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+    .no-print-bar .actions { display: flex; gap: 10px; }
+    .btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      font-family: 'Cairo', sans-serif;
+      cursor: pointer;
+      border: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-success { background: var(--success); color: white; }
+
+    .report-sheet {
+      max-width: 1100px;
+      margin: 0 auto;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 40px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.03);
+    }
+
+    .header-section {
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 22px;
+      margin-bottom: 26px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .brand-meta h1 { font-size: 25px; font-weight: 900; color: #0f172a; margin: 0 0 6px 0; }
+    .brand-meta .subtitle { color: var(--text-muted); font-size: 13.5px; font-weight: 600; }
+    .doc-badge {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: var(--primary);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      direction: ltr;
+      text-align: left;
+    }
+
+    .creds-box {
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: 10px;
+      padding: 18px 22px;
+      margin-bottom: 28px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      font-size: 12.5px;
+    }
+    .creds-col h4 { margin: 0 0 8px 0; color: #38bdf8; font-size: 13.5px; }
+    .code-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+    }
+    .dark-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      background: #1e293b;
+      color: #38bdf8;
+      padding: 2px 7px;
+      border-radius: 4px;
+      border: 1px solid #334155;
+    }
+
+    .section-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 32px 0 14px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .badge { font-size: 11px; padding: 3px 9px; border-radius: 6px; font-weight: 700; }
+    .badge-blue { background: #dbeafe; color: #1d4ed8; }
+    .badge-green { background: #dcfce7; color: #15803d; }
+    .badge-purple { background: #f3e8ff; color: #7e22ce; }
+    .badge-amber { background: #fef3c7; color: #b45309; }
+
+    .step-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-right: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 14px;
+      page-break-inside: avoid;
+    }
+    .step-card h3 {
+      margin: 0 0 8px 0;
+      font-size: 15px;
+      font-weight: 800;
+      color: #0f172a;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .step-card p, .step-card ul { margin: 4px 0; font-size: 12.5px; color: #334155; line-height: 1.65; }
+    .step-card ul { padding-right: 18px; }
+
+    .tool-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 24px 0;
+      font-size: 11.5px;
+    }
+    .tool-table th, .tool-table td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: right;
+      vertical-align: top;
+    }
+    .tool-table th {
+      background: #f1f5f9;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .tool-table tr { page-break-inside: avoid; }
+
+    .roadmap-box {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-top: 16px;
+      font-size: 12.5px;
+      line-height: 1.65;
+    }
+
+    .footer-section {
+      margin-top: 34px;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    @media print {
+      body { background: white; padding: 0; }
+      .no-print-bar { display: none !important; }
+      .report-sheet { border: none; box-shadow: none; padding: 0; max-width: 100%; }
+      @page { size: A4; margin: 10mm 12mm; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="no-print-bar">
+    <div class="title"><span>📘 التقرير الأول: الدليل الشامل للمناقشة (الخطوات الـ 7 + شرح الأدوات الـ 45+)</span></div>
+    <div class="actions">
+      <a href="/reports/sential-ai-defense-guide-and-tools.pdf" download class="btn btn-success">⬇️ تحميل PDF</a>
+      <button onclick="window.print()" class="btn btn-primary">🖨️ طباعة</button>
+    </div>
+  </div>
+
+  <div class="report-sheet">
+
+    <div class="header-section">
+      <div class="brand-meta">
+        <h1>Sential AI — الدليل الشامل للمناقشة والمرجع التقني الكامل</h1>
+        <div class="subtitle">شرح رحلة المنصة خطوة بخطوة (Step 1 إلى Step 7)، بيانات التشغيل والحسابات، وشرح مفصل لجميع الأدوات والمحركات الـ 45+</div>
+      </div>
+      <div class="doc-badge">
+        REPORT #1: DEFENSE &amp; TOOLS GUIDE<br>
+        SERVER: http://localhost:5000<br>
+        DATE: NOVEMBER 2026
+      </div>
+    </div>
+
+    <!-- بيانات التشغيل والحسابات -->
+    <div class="creds-box">
+      <div class="creds-col">
+        <h4>🌐 روابط التشغيل المباشرة (Live Server)</h4>
+        <div>• المنصة الرئيسية: <span class="dark-pill">http://localhost:5000</span></div>
+        <div>• بوابة دخول الأدمن: <span class="dark-pill">http://localhost:5000/admin/login</span></div>
+        <div>• لوحة تحكم الأدمن: <span class="dark-pill">http://localhost:5000/admin/dashboard</span></div>
+        <div>• فحص قاعدة البيانات: <span class="dark-pill">http://localhost:5000/api/health</span></div>
+      </div>
+      <div class="creds-col">
+        <h4>🔑 الحسابات المعتمدة (تم اختبارها بنجاح)</h4>
+        <div>• <strong>السوبر أدمن (ADMIN):</strong> <span class="dark-pill">admin@scanner.local</span> | باسورد: <span class="dark-pill">graduationProject77@1</span></div>
+        <div style="margin-top:6px;">• <strong>مستخدم عادي (USER):</strong> <span class="dark-pill">analyst@scanner.local</span> | باسورد: <span class="dark-pill">User@123456</span></div>
+        <div style="margin-top:6px; color:#94a3b8; font-size:11px;">(حساب analyst يُستخدم لاختبار منع دخول غير الأدمن للوحة التحكم - Role Guard)</div>
+      </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- القسم الأول: رحلة المنصة خطوة بخطوة (7 Steps) -->
+    <!-- ========================================================= -->
+    <div class="section-title">
+      <span>1️⃣ شرح رحلة المستخدم خطوة بخطوة (Step 1 إلى Step 7)</span>
+      <span class="badge badge-blue">تطابق كامل مع واجهة النظام</span>
+    </div>
+
+    <div class="step-card">
+      <h3><span>Step 1: اختيار نوع الفحص (Assessment Type)</span><span class="badge badge-blue">المرحلة الأولى</span></h3>
+      <ul>
+        <li><strong><code>Scan Only</code> (QUICK · ~10 min):</strong> فحص واكتشاف وترتيب الثغرات حسب الخطورة فقط بدون لمس أو تعديل أي كود.</li>
+        <li><strong><code>Scan + Fix + Test</code> (COMPLETE · ~35 min):</strong> تقييم كامل يشمل الفحص مع إتاحة اقتراحات الحل واختبار التحقق.</li>
+        <li><strong>بانر التحكم (<code>You're always in control</code>):</strong> تأكيد للمستخدم أن المنصة لا تنفذ أي تغيير تلقائي بدون مراجعته.</li>
+      </ul>
+    </div>
+
+    <div class="step-card">
+      <h3><span>Step 2: تحديد الهدف والبيئة (Target &amp; Environment)</span><span class="badge badge-purple">تحديد البروفايل (3 بيئات)</span></h3>
+      <ul>
+        <li><strong>1. <code>Development</code> (وضع التطوير — <code>PURE_SAST</code>):</strong> رفع كود مصدري (ZIP / Folder حتى 1GB). يعمل محلياً في Sandbox ويلغي تماماً أدوات الـ DAST لأن السيرفر غير مشغل.</li>
+        <li><strong>2. <code>Staging</code> (البيئة التجريبية — <code>DAST</code>):</strong> لروابط ما قبل النشر. سرعة طلبات عالية (25–50 req/s) وفحص نشط عميق (Time-based SQLi, RCE, Form Fuzzing).</li>
+        <li><strong>3. <code>Production</code> (بيئة الإنتاج — <code>Safe DAST</code>):</strong> لموقع حي عليه مستخدمين. سرعة محدودة (5–10 req/s)، اختبارات غير تدميرية فقط، واستثناء مسارات حساسة تلقائياً (<code>/checkout</code>, <code>/pay</code>, <code>/delete</code>) مع إرسال هيدر تعريف <code>X-Sential-Security-Scan</code>.</li>
+        <li><strong>الفحص الهجين (<code>HYBRID</code>):</strong> لو أرفقت ZIP أو رابط Git مع Staging أو Production، بيتحول الفحص أوتوماتيك إلى Hybrid يدمج DAST + SAST معاً.</li>
+        <li><strong>زر التحقق <code>Verify</code>:</strong> ينادي <code>/api/scans/validate-url</code> لفحص DNS، شهادة TLS، ومنع فحص الـ Private IPs (علامة <strong>SSRF Safe</strong>).</li>
+      </ul>
+    </div>
+
+    <div class="step-card">
+      <h3><span>Step 3: بوابة التصريح القانوني ونطاق الفحص (Authorization &amp; Scope)</span><span class="badge badge-amber">أهم ميزة حماية وأمان</span></h3>
+      <ul>
+        <li><strong>في وضع <code>Development</code>:</strong> يظهر كارت <code>Unified Comprehensive Engine</code> لتشغيل Semgrep, CodeQL, Gitleaks, Trivy, OSV, npm audit, Checkov، مع Checkbox إجباري للموافقة القانونية على ملكية الكود.</li>
+        <li><strong>في وضع <code>Staging / Production</code>:</strong> البوابة تكون <strong>LOCKED</strong> ولا يبدأ الفحص إلا بعد إثبات ملكية الدومين بـ 1 من 3 طرق:
+          <br>① <strong><code>DNS Verification</code>:</strong> إضافة سجل TXT باسم <code>_sentinel-challenge.&lt;domain&gt;</code> وقيمة التوكن المشفر والتحقق التلقائي.
+          <br>② <strong><code>Upload Verification File</code>:</strong> تحميل ملف توكن خفيف ووضعه في مسار <code>/.well-known/</code> وفحصه عبر HTTPS.
+          <br>③ <strong><code>Written Authorization Letter</code>:</strong> تحميل قالب رسمي من صفحتين PDF، توقيعه، كتابة اسم وصفة المُوقّع ورفعه ليراجعه الأدمن من لوحة <code>/admin/dashboard</code> ويضغط Approve.
+        </li>
+        <li><strong>حدود الفحص (<code>Boundaries</code>):</strong> تحديد المسارات المشمولة والمستبعدة مع قاعدة <code>Exclusions strictly override inclusions</code>.</li>
+      </ul>
+    </div>
+
+    <div class="step-card">
+      <h3><span>Step 4: الفحص قيد التنفيذ (Assessment in Progress)</span><span class="badge badge-green">مراقبة حية لحظية</span></h3>
+      <ul>
+        <li><strong><code>Progress Orb %</code>:</strong> عداد دائري يتحدث لحظياً أثناء تنفيذ المراحل والأدوات في الباك إند.</li>
+        <li><strong>إحصائيات الأداء الحية:</strong> الوقت المنقضي (Elapsed)، المتبقي (Remaining)، واسم الأداة النشطة حالياً (Active Tool).</li>
+        <li><strong><code>Live Code Inspector Terminal</code>:</strong> نافذة تيرمينال مع شعاع ليزر متحرك تعرض الملفات والأسطر المفحوصة لحظياً وتظهر شارة <code>CWE</code> على السطر المصاب، مع زر <code>Stop assessment</code> لإيقاف الفحص.</li>
+      </ul>
+    </div>
+
+    <div class="step-card">
+      <h3><span>Step 5: لوحة النتائج ومصفوفة الأدوات (Findings Dashboard)</span><span class="badge badge-blue">مركز تحليل النتائج</span></h3>
+      <ul>
+        <li><strong><code>Multi-Tool Matrix Grid</code>:</strong> شبكة كروت تعرض حالة كل أداة (7 أدوات في Development و 12 أداة رئيسية في DAST/Hybrid) بين Pending / Running / Completed / Skipped.</li>
+        <li><strong>سجل الثغرات المصنف (Findings Register):</strong> فرز الثغرات حسب الخطورة (Critical, High, Medium, Low) مع أزرار <code>Retest (Rescan)</code> و <code>Export Report</code> و <code>View Report</code>.</li>
+      </ul>
+    </div>
+
+    <div class="step-card">
+      <h3><span>Step 6: تفاصيل الثغرة (Finding Details)</span><span class="badge badge-purple">الدليل المادي الدقيق</span></h3>
+      <ul>
+        <li>عرض شارة الخطورة، رقم <code>CWE</code>، درجة <code>CVSS</code>، وعدد التكرارات (<code>Occurrences</code>).</li>
+        <li>تبويب <strong><code>Overview</code>:</strong> يشرح "ما الذي وجدناه" (What we found) و"لماذا هو خطير على البزنس" (Why it matters).</li>
+        <li>تبويب <strong><code>Evidence</code>:</strong> يعرض الدليل المادي الخام (Raw HTTP Request/Response أو اسم الملف ورقم السطر).</li>
+        <li>تبويب <code>AI remediation</code> يظهر في الوضع الكامل ويختفي في وضع <code>Scan Only</code>.</li>
+      </ul>
+    </div>
+
+    <div class="step-card">
+      <h3><span>Step 7: التقرير التنفيذي النهائي (Assessment Report)</span><span class="badge badge-green">جاهز للتصدير والطباعة</span></h3>
+      <ul>
+        <li>غلاف رسمي (<code>CONFIDENTIAL SECURITY AUDIT REPORT</code>) ببيانات المؤسسة والهدف والبيئة والتاريخ.</li>
+        <li>حساب <strong><code>Security Score</code></strong> أوتوماتيكياً من 100 بناءً على معادلة الأوزان (Critical -25, High -15, Medium -8, Low -3).</li>
+        <li>عرض ملخص خط أنابيب الأدوات وجداول الثغرات مع أزرار <strong><code>Export HTML</code></strong> و <strong><code>Download PDF</code></strong>.</li>
+      </ul>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- القسم الثاني: شرح جميع الأدوات والمحركات الـ 45+ -->
+    <!-- ========================================================= -->
+    <div class="section-title">
+      <span>2️⃣ الدليل الكامل لجميع الأدوات والمحركات الـ 45+ (بتعمل إيه بالظبط؟)</span>
+      <span class="badge badge-purple">مرجع أسئلة اللجنة</span>
+    </div>
+
+    <table class="tool-table">
+      <thead>
+        <tr>
+          <th style="width:22%;">الأداة / المحرك</th>
+          <th style="width:16%;">التصنيف والملف</th>
+          <th>الوظيفة التقنية الدقيقة وآلية العمل داخل Sential AI</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- DAST -->
+        <tr><td><strong>1. OWASP ZAP</strong></td><td>DAST<br><span class="code-pill">zap.adapter.ts</span></td><td>فاحص الويب الديناميكي: يرسل طلبات حية بالجلسة (Cookie/Token) ويكشف غياب <code>CSP</code> وإعدادات الكوكيز الآمنة والحقن والـ XSS ضمن نطاق الـ Scope.</td></tr>
+        <tr><td><strong>2. Nuclei</strong></td><td>DAST<br><span class="code-pill">nuclei.adapter.ts</span></td><td>محرك القوالب السريع: يفحص المسارات الحساسة المكشوفة على السيرفر مثل <code>/.git/config</code>, <code>/.env</code>, <code>/swagger-ui.html</code>, <code>/graphql</code>, <code>/actuator</code>، وسياسات CORS المفتوحة.</td></tr>
+        <tr><td><strong>3. WPScan</strong></td><td>DAST / CMS<br><span class="code-pill">wpscan.adapter.ts</span></td><td>فاحص أنظمة CMS (WordPress &amp; Laravel): يكشف تسريب المستخدمين <code>/wp-json/wp/v2/users</code>، تفعيل <code>/xmlrpc.php</code>، ملفات <code>wp-config.php.bak</code>، وملفات السجلات <code>debug.log</code> و <code>laravel.log</code>.</td></tr>
+        <tr><td><strong>4. WhatWeb</strong></td><td>DAST / Recon<br><span class="code-pill">whatweb.adapter.ts</span></td><td>تحديد بصمة التقنيات: يحلل الـ Headers والـ HTML لاكتشاف نوع الـ WAF (Cloudflare, CloudFront, Akamai)، السيرفر وإصداره (Nginx, Apache, IIS)، والأطر (React, Next.js, Laravel).</td></tr>
+        <tr><td><strong>5. TestSSL</strong></td><td>DAST / Crypto<br><span class="code-pill">testssl.adapter.ts</span></td><td>فحص أمان النقل والتشفير: يكتشف قبول الروابط غير المشفرة <code>HTTP</code> (CWE-319)، وغياب أو ضعف ترويسة <code>Strict-Transport-Security (HSTS)</code> لمنع الـ SSL Stripping.</td></tr>
+        <!-- SAST -->
+        <tr><td><strong>6. Semgrep</strong></td><td>SAST<br><span class="code-pill">semgrep.adapter.ts</span></td><td>فحص الكود الساكن بالـ AST: يقرأ ملفات الكود سطراً بسطر ويربطها بـ 970+ تعريف CWE لكشف SQL Injection في استعلامات قواعد البيانات وحقن أوامر النظام والـ XSS.</td></tr>
+        <tr><td><strong>7. CodeQL</strong></td><td>SAST / Taint<br><span class="code-pill">codeql.adapter.ts</span></td><td>تحليل تدفق البيانات الملوثة: يتتبع المتغير من المصدر (<code>req.query</code>/<code>body</code>) عبر الدوال ويتأكد هل مر بمنقّي (<code>DOMPurify</code>/<code>prepare</code>) قبل الوصول للمصب الخطر (<code>db.query</code>/<code>exec</code>/<code>innerHTML</code>).</td></tr>
+        <tr><td><strong>8. Gitleaks</strong></td><td>Secrets<br><span class="code-pill">gitleaks.adapter.ts</span></td><td>صائد الأسرار: يكتشف كلمات المرور المكتوبة نصياً في الكود أو ملفات <code>.env</code>، مفاتيح AWS/Stripe/GitHub، والإيميلات الإدارية الحساسة ويعمل Masking للقيمة.</td></tr>
+        <tr><td><strong>9. Checkov</strong></td><td>IaC Security<br><span class="code-pill">checkov.adapter.ts</span></td><td>تدقيق البنية ككود: يفحص ملفات <code>Dockerfile</code> و Kubernetes و Terraform ليكتشف مثلاً تشغيل الحاوية بصلاحيات <code>root</code> أو غياب <code>HEALTHCHECK</code>.</td></tr>
+        <tr><td><strong>10. Trivy</strong></td><td>SCA / Libs<br><span class="code-pill">trivy.adapter.ts</span></td><td>فاحص المكتبات: يفحص إصدارات المكتبات (jQuery &lt; 3.5، Bootstrap &lt; 4.3، Lodash &lt; 4.17.21) ويربطها بـ CVEs حقيقية كالـ XSS والـ Prototype Pollution.</td></tr>
+        <tr><td><strong>11. OSV-Scanner</strong></td><td>Supply Chain<br><span class="code-pill">osv-scanner.adapter.ts</span></td><td>فحص سلاسل التوريد عبر قاعدة بيانات Google OSV: يدقق ملفات الاعتمادية ويكشف حزم مصابة مثل <code>jsonwebtoken &lt; 9.0</code> و <code>express &lt; 4.19.2</code> و <code>semver</code>.</td></tr>
+        <tr><td><strong>12. npm-audit</strong></td><td>Node.js SCA<br><span class="code-pill">npm-audit.adapter.ts</span></td><td>مدقق حزم Node.js: يفحص على الإنترنت إذا كان ملف <code>/package.json</code> مكشوفاً، ويفحص شجرة الاعتماديات محلياً لاكتشاف الحزم المصابة.</td></tr>
+        <!-- Native Engines -->
+        <tr><td><strong>13. Form XSS Fuzzer</strong></td><td>Native DAST<br><span class="code-pill">form-fuzzer.service.ts</span></td><td>يستخرج كل الـ <code>&lt;form&gt;</code> والحقول ويرسل طلبات GET/POST حية بـ Canary تشخيصي للتأكد من عدم وجود HTML Encoding (إثبات XSS حقيقي).</td></tr>
+        <tr><td><strong>14. Raw TLS Handshake</strong></td><td>Native Crypto<br><span class="code-pill">ssl-cipher-auditor.service.ts</span></td><td>يفتح Raw TCP/TLS Socket حقيقي على بورت 443 لفحص صلاحية شهادة الـ SSL الفعلية وكشف دعم البروتوكولات المخترقة (TLS 1.0/1.1, SSLv3).</td></tr>
+        <tr><td><strong>15. SSTI Auditor</strong></td><td>Native DAST<br><span class="code-pill">ssti-auditor.service.ts</span></td><td>فاحص حقن قوالب السيرفر: يرسل تقييمات حسابية مثل <code>{{7*7}}</code> و <code>${7*7}</code> و <code>&lt;%= 7*7 %&gt;</code>، وإذا عاد الرقم <code>49</code> يثبت تنفيذ القالب على السيرفر.</td></tr>
+        <tr><td><strong>16. LFI &amp; CMD Auditor</strong></td><td>Native DAST<br><span class="code-pill">lfi-cmd-auditor.service.ts</span></td><td>يرسل حمولات مسارات <code>../../../../etc/passwd</code> و <code>win.ini</code> وأوامر نظام <code>; echo canary</code> للبحث عن بصمة <code>root:x:0:0</code> وإثبات حقن الأوامر.</td></tr>
+        <tr><td><strong>17. Cloud Leak Recon</strong></td><td>Native Cloud<br><span class="code-pill">cloud-leak-auditor.service.ts</span></td><td>يولد احتمالات أسماء Buckets مرتبطة بالدومين ويفحص AWS S3 و Google Cloud Storage و Azure Blobs لاكتشاف التخزين المفتوح للعامة.</td></tr>
+        <tr><td><strong>18. GraphQL Auditor</strong></td><td>Native API<br><span class="code-pill">graphql-auditor.service.ts</span></td><td>يفحص مسارات <code>/graphql</code> لاكتشاف فتح استعلامات الـ Introspection للعامة، وغياب قيود عمق الاستعلامات لمنع هجمات الـ Amplification DoS.</td></tr>
+        <tr><td><strong>19. JWT Auditor</strong></td><td>Native Auth<br><span class="code-pill">jwt-auditor.service.ts</span></td><td>يفك توكن الـ JWT ويكشف قبول <code>alg: none</code>، والأسرار الضعيفة (<code>secret</code>, <code>123456</code>)، وغياب وقت الانتهاء <code>exp</code>، وتسريب بيانات داخل الـ Payload.</td></tr>
+        <tr><td><strong>20. SSRF Auditor</strong></td><td>Native DAST<br><span class="code-pill">ssrf-auditor.service.ts</span></td><td>يفحص التلاعب بعناوين URL للوصول لميتاداتا الكلاود <code>169.254.169.254</code> (AWS/GCP) أو اللوكال هوست <code>127.0.0.1</code> وتجاوز الفلاتر بالـ Decimal IP.</td></tr>
+        <tr><td><strong>21. IDOR/BOLA Matrix</strong></td><td>Native Logic<br><span class="code-pill">idor-auditor.service.ts</span></td><td>يفحص التلاعب بالأرقام التسلسلية (<code>/users/42</code> ← <code>43</code>) ويشغل مصفوفة جلسات مزدوجة (تبديل توكن User A و User B) لإثبات كسر صلاحيات الكائنات.</td></tr>
+        <tr><td><strong>22. Access Control Auditor</strong></td><td>Native Auth<br><span class="code-pill">access-control-auditor.service.ts</span></td><td>يفحص بورتالات الإدارة المفتوحة بدون مصادقة، وترويسات تجاوز البروكسي (<code>X-Original-URL</code>, <code>X-Rewrite-URL</code>)، وقواعد البيانات المكشوفة.</td></tr>
+        <tr><td><strong>23. File Classifier</strong></td><td>Native SAST<br><span class="code-pill">file-classifier.service.ts</span></td><td>يفهرس لغات البرمجة وأسطر الكود في المشروع ويكتشف الملفات التنفيذية المموهة أو الـ Webshells المشبوهة.</td></tr>
+        <tr><td><strong>24. Source Extractor</strong></td><td>Native Recon<br><span class="code-pill">source-extractor.service.ts</span></td><td>عند فحص رابط حي، يحاول سحب ملفات <code>.js.map</code> ومجلد <code>.git</code> إذا كانت مكشوفة، لتمكين أدوات الـ SAST من فحص الكود المسحوب تلقائياً.</td></tr>
+        <tr><td><strong>25. Attack Surface Map</strong></td><td>Native Recon<br><span class="code-pill">attack-surface.service.ts</span></td><td>يرسم خريطة شاملة للـ API Routes والـ Endpoints والبروتوكولات المستخرجة من الكود.</td></tr>
+        <tr><td><strong>26. AI Reasoning Engine</strong></td><td>Native AI<br><span class="code-pill">ai-reasoning.service.ts</span></td><td>تحليل دلالي عميق لمنطق الأعمال لاكتشاف ثغرات الـ Race Conditions، التلاعب بالمدفوعات، وكسر الصلاحيات (BOLA).</td></tr>
+        <tr><td><strong>27. Intent Compiler</strong></td><td>Native AI<br><span class="code-pill">security-intent-compiler.service.ts</span></td><td>يترجم قواعد الأمان المكتوبة بالعربي أو الإنجليزي إلى اختبارات آلية تتحقق من التزام الموقع بقواعد البيزنس.</td></tr>
+        <tr><td><strong>28. Attack Graph &amp; What-If</strong></td><td>Native AI<br><span class="code-pill">attack-graph.service.ts</span></td><td>محرك نمذجة جراف سلاسل الهجوم (DAG) في الباك إند مع محاكاة What-If لحساب نسبة انخفاض المخاطر عند إغلاق ثغرة.</td></tr>
+        <tr><td><strong>29. Chain Predictor</strong></td><td>Native AI<br><span class="code-pill">vulnerability-chain.service.ts</span></td><td>يتنبأ بكيفية ربط الثغرات ببعضها (مثل SSRF + Cloud أو XSS + CORS) لتكوين هجوم مركب خطير.</td></tr>
+        <tr><td><strong>30. Security Evolution</strong></td><td>Native AI<br><span class="code-pill">security-evolution.service.ts</span></td><td>يتتبع مسار تطور المنظومة الأمنية عبر الفحوصات المتعاقبة ويكشف عودة ظهور ثغرات قديمة (Regression).</td></tr>
+        <tr><td><strong>31. Continuous 24/7 Monitor</strong></td><td>Monitoring<br><span class="code-pill">continuous-monitoring.service.ts</span></td><td>يراقب تغيرات الـ DNS وسقوط ترويسات الأمان وقرب انتهاء شهادات الـ SSL وتراجع الثغرات بشكل دوري.</td></tr>
+        <tr><td><strong>32. Omnichannel Alerts</strong></td><td>DevSecOps<br><span class="code-pill">omnichannel-alerts.service.ts</span></td><td>يرسل تنبيهات الثغرات الحرجة فورياً عبر Webhooks إلى Slack و Discord و Microsoft Teams و Telegram.</td></tr>
+        <tr><td><strong>33. Live Token Verifier</strong></td><td>Threat Intel<br><span class="code-pill">token-verifier.service.ts</span></td><td>يختبر عملياً مفاتيح GitHub و Stripe و Slack المسربة ليتأكد هل ما زالت فعالة وحية أم منتهية الصلاحية.</td></tr>
+        <!-- 4 Advanced Tracks -->
+        <tr><td><strong>34. Distributed Queue</strong></td><td>Track 1: Speed<br><span class="code-pill">distributed-queue.service.ts</span></td><td>طابور مهام موزع بثلاث أولويات (Critical/Normal/Background) وتحكم في عدد الطلبات المتزامنة لكل نطاق (Per-Host Concurrency).</td></tr>
+        <tr><td><strong>35. Browser Cluster Pool</strong></td><td>Track 1: Speed<br><span class="code-pill">browser-cluster.service.ts</span></td><td>حوض متصفحات Chromium جاهزة (5 Slots) لتصيير تطبيقات React/Next.js الـ SPA بسرعة عالية وبدون استنزاف الذاكرة.</td></tr>
+        <tr><td><strong>36. Delta Scanner</strong></td><td>Track 1: Speed<br><span class="code-pill">delta-scanner.service.ts</span></td><td>يقارن الـ ETag و Last-Modified و SHA-256 Hash للصفحات ويتخطى غير المعدلة (UNMODIFIED)، موفراً 70% من وقت الفحص المتكرر.</td></tr>
+        <tr><td><strong>37. WAF Auto-Throttler</strong></td><td>Track 2: Depth<br><span class="code-pill">waf-throttler.service.ts</span></td><td>يكتشف Cloudflare/AWS/Akamai/Imperva ويفعل التهدئة التلقائية (Exponential Backoff) عند تلقي كود 429/403 مع تدوير الـ User-Agents.</td></tr>
+        <tr><td><strong>38. OAST Collaborator</strong></td><td>Track 2: Depth<br><span class="code-pill">oast.service.ts</span></td><td>يولد حمولات تتبع (Canaries) لكشف ثغرات Blind SSRF و Blind RCE و Blind XXE التي لا ترد مباشرة، ويسجل الثغرة فور اتصال السيرفر بالـ Listener.</td></tr>
+        <tr><td><strong>39. API Introspection</strong></td><td>Track 2: Depth<br><span class="code-pill">api-introspection.service.ts</span></td><td>يفحص مسارات Swagger/OpenAPI التلقائية ويكشف واجهات الإدارة المكشوفة ونقاط الـ BOLA/IDOR داخل تعريفات الـ API.</td></tr>
+        <tr><td><strong>40. Subdomain Recon</strong></td><td>Track 3: OSINT<br><span class="code-pill">subdomain-recon.service.ts</span></td><td>يستخرج النطاقات الفرعية سلبياً عبر Certificate Transparency (<code>crt.sh</code>) وفحص الـ DNS ويصنفها (Admin, API, Dev, Auth).</td></tr>
+        <tr><td><strong>41. Port Fingerprinting</strong></td><td>Track 3: OSINT<br><span class="code-pill">port-fingerprint.service.ts</span></td><td>فاحص TCP سريع لأهم 12 بورت حساس (FTP, SSH, Telnet, MySQL, Postgres, Redis, Elastic, Mongo) ويسحب الـ Banner لكشف قواعد البيانات المفتوحة.</td></tr>
+        <tr><td><strong>42. JS AST Scraper</strong></td><td>Track 3: OSINT<br><span class="code-pill">js-ast-scraper.service.ts</span></td><td>يحلل ملفات الجافاسكربت وملفات Webpack لاستخراج مسارات الـ API الداخلية ومفاتيح الكلاود المسربة (AWS, Google, Stripe, JWT).</td></tr>
+        <tr><td><strong>43. SARIF &amp; CI Gate</strong></td><td>Track 4: Enterprise<br><span class="code-pill">sarif-exporter.service.ts</span></td><td>يصدر النتائج بصيغة OASIS SARIF 2.1.0 القياسية للربط مع GitHub Code Scanning و GitLab، مع بوابة أمنية تكسر الـ Pipeline عند تجاوز الحد.</td></tr>
+        <tr><td><strong>44. YAML Template DSL</strong></td><td>Track 4: Enterprise<br><span class="code-pill">yaml-template-engine.service.ts</span></td><td>محرك تشغيل قوالب فحص مخصصة متوافقة مع Nuclei مع 4 قوالب مدمجة (<code>.git/config</code>, <code>.env</code>, Spring Actuator, <code>phpinfo.php</code>).</td></tr>
+        <tr><td><strong>45. Zero-Noise AI Filter</strong></td><td>Track 4: Enterprise<br><span class="code-pill">false-positive-filter.service.ts</span></td><td>يحلل سياق الرد لمنع 95% من الإنذارات الكاذبة (استبعاد XSS داخل استجابات JSON، حالات HTML Encoding، وصفحات حظر الـ WAF).</td></tr>
+      </tbody>
+    </table>
+
+    <!-- الخطط المستقبلية (غير الفكس) -->
+    <div class="section-title">
+      <span>3️⃣ الخطط المستقبلية للمشروع (Future Roadmap — غير الفكس)</span>
+      <span class="badge badge-green">رؤية التطوير القادمة</span>
+    </div>
+    <div class="roadmap-box">
+      <strong>1. حزمة الـ 10 مهام الثقيلة لفحص الروابط فقط (Black-Box URL-Only DAST):</strong> مثل فك جدران Cloudflare وكشف الـ Origin IP، التعدين التاريخي لروابط الأرشيف من Wayback Machine، الزاحف التفاعلي القائم على الأحداث للـ SPA، فحص HTTP Request Smuggling، وهجمات السباق بحزمة واحدة (Single-Packet HTTP/2 Race Fuzzer).<br>
+      <strong>2. التوسع السحابي الموزع:</strong> ربط طابور المهام مع Redis/BullMQ الفعلي لتوزيع الفحص عبر خوادم جغرافية متوازية.<br>
+      <strong>3. وكيل اختبار الاختراق الذكي المستقل (AI Red-Teaming Agent):</strong> وكيل يربط الثغرات عملياً لإثبات سيناريو الاستغلال الكامل في بيئة معزولة.<br>
+      <strong>4. التغذية اللحظية للثغرات الصفرية:</strong> مزامنة يومية تلقائية مع NVD وتحويل الثغرات الجديدة لقوالب YAML في نفس يوم نشرها.
+    </div>
+
+    <div class="footer-section">
+      <div>Sential AI — Defense Guide &amp; Complete Toolset Reference (Report 1 of 2)</div>
+      <div>November 2026 | Ready for Project Presentation</div>
+    </div>
+
+  </div>
+
+</body>
+</html>

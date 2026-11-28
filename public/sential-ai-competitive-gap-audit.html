@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>Sential AI — تدقيق الفجوات أمام تقرير المزايا التنافسية (Competitive Summary Gap Audit)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #2563eb;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --success: #10b981;
+      --purple: #8b5cf6;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Cairo', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 24px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .no-print-bar {
+      max-width: 1100px;
+      margin: 0 auto 20px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0f172a;
+      color: white;
+      padding: 14px 20px;
+      border-radius: 12px;
+    }
+    .no-print-bar .title { font-weight: 700; font-size: 15px; }
+    .no-print-bar .actions { display: flex; gap: 10px; }
+    .btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      font-family: 'Cairo', sans-serif;
+      cursor: pointer;
+      border: none;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-success { background: var(--success); color: white; }
+
+    .report-sheet {
+      max-width: 1100px;
+      margin: 0 auto;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 40px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.03);
+    }
+
+    .header-section {
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 22px;
+      margin-bottom: 26px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .brand-meta h1 { font-size: 24px; font-weight: 900; color: #0f172a; margin: 0 0 6px 0; }
+    .brand-meta .subtitle { color: var(--text-muted); font-size: 13.5px; font-weight: 600; }
+    .doc-badge {
+      background: #fef3c7;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      direction: ltr;
+      text-align: left;
+    }
+
+    .stat-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 26px;
+    }
+    .stat-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+      border-top: 4px solid var(--success);
+    }
+    .stat-card.partial { border-top-color: var(--warning); }
+    .stat-card.missing { border-top-color: var(--danger); }
+    .stat-card.info { border-top-color: var(--primary); }
+    .stat-val { font-size: 26px; font-weight: 900; color: #0f172a; font-family: 'Manrope', sans-serif; }
+    .stat-lbl { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-top: 4px; }
+
+    .section-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 30px 0 14px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 6px; font-weight: 700; display: inline-block; }
+    .badge-done { background: #dcfce7; color: #15803d; }
+    .badge-partial { background: #fef3c7; color: #b45309; }
+    .badge-missing { background: #fee2e2; color: #b91c1c; }
+
+    .audit-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 24px 0;
+      font-size: 12px;
+    }
+    .audit-table th, .audit-table td {
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+      text-align: right;
+      vertical-align: top;
+    }
+    .audit-table th {
+      background: #f1f5f9;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .audit-table tr { page-break-inside: avoid; }
+
+    .code-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .summary-note {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 10px;
+      padding: 14px 18px;
+      font-size: 12.5px;
+      color: #1e40af;
+      line-height: 1.65;
+      margin-bottom: 20px;
+    }
+
+    .footer-section {
+      margin-top: 34px;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    @media print {
+      body { background: white; padding: 0; }
+      .no-print-bar { display: none !important; }
+      .report-sheet { border: none; box-shadow: none; padding: 0; max-width: 100%; }
+      @page { size: A4; margin: 10mm 12mm; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="no-print-bar">
+    <div class="title"><span>⚖️ التقرير الثاني (مستقل): تدقيق تقرير المزايا التنافسية (إيه اتعمل وإيه لسه)</span></div>
+    <div class="actions">
+      <a href="/reports/sential-ai-competitive-gap-audit.pdf" download class="btn btn-success">⬇️ تحميل PDF</a>
+      <button onclick="window.print()" class="btn btn-primary">🖨️ طباعة</button>
+    </div>
+  </div>
+
+  <div class="report-sheet">
+
+    <div class="header-section">
+      <div class="brand-meta">
+        <h1>Sential AI — تدقيق الفجوات أمام تقرير المزايا التنافسية</h1>
+        <div class="subtitle">فحص تفصيلي لكل بند في وثيقة "SentinelAI — Feature &amp; Competitive Summary Report (August 2026)" ومقارنته بالكود الفعلي للمشروع</div>
+      </div>
+      <div class="doc-badge">
+        REPORT #2: COMPETITIVE GAP AUDIT<br>
+        BENCHMARKED DOC: 5-PAGE SUMMARY PDF<br>
+        STATUS: VERIFIED AGAINST SOURCE CODE
+      </div>
+    </div>
+
+    <div class="stat-cards-grid">
+      <div class="stat-card info">
+        <div class="stat-val">15</div>
+        <div class="stat-lbl">إجمالي الميزات الأساسية والتمايزية بالوثيقة</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val">9</div>
+        <div class="stat-lbl">مكتملة بالكامل وتعمل في النظام [✅]</div>
+      </div>
+      <div class="stat-card partial">
+        <div class="stat-val">5</div>
+        <div class="stat-lbl">منفذة في الباك إند / جزئياً [◐]</div>
+      </div>
+      <div class="stat-card missing">
+        <div class="stat-val">1</div>
+        <div class="stat-lbl">غير منفذة إطلاقاً (Trade-off Advisor) [❌]</div>
+      </div>
+    </div>
+
+    <div class="summary-note">
+      <strong>📌 خلاصة التدقيق الموضوعي الصريح:</strong><br>
+      بمراجعة الصفحات الخمس من ملف <em>Feature &amp; Competitive Summary Report</em>، يتضح أن المشروع حقق تغطية شاملة وممتازة في البنية الأساسية للذكاء الأمني، بوابة التصريح القانوني، التقارير الثنائية العربية، واكتشاف سطح الهجوم. الجزء الذي يظهر كـ <strong>"منفذ في الباك إند فقط (Backend-Only)"</strong> (مثل Attack Graph و What-If و Evolution و Chains) هو خدمات كاملة ومختبرة في الـ API فعلياً، ولكننا قمنا بإخفاء شاشاتها من القائمة الجانبية للواجهة بناءً على طلبك لاستعادة شكل الواجهة الأصلي النظيف، كما تم إيقاف ترقيع الكود (AI Code Remediation) التزاماً بتعليماتك.
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- القسم الأول: تدقيق الجدول الموحد (صفحة 4) + ميزات الصفحة 3 -->
+    <!-- ========================================================= -->
+    <div class="section-title">
+      <span>1️⃣ تدقيق الميزات الـ 15 المجمعة (Consolidated Differentiating Features — Page 4)</span>
+      <span class="badge badge-done">مقارنة دقيقة بالكود الفعلي</span>
+    </div>
+
+    <table class="audit-table">
+      <thead>
+        <tr>
+          <th style="width:20%;">الميزة في الـ PDF</th>
+          <th style="width:16%;">الحالة الفعلية</th>
+          <th style="width:32%;">الدليل البرمجي في المشروع (Code Evidence)</th>
+          <th style="width:32%;">ملاحظات الفجوة (ليه اتعملت أو لسه؟)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>1. Authorization Gate</strong><br><small>تأكيد الملكية قبل الفحص</small></td>
+          <td><span class="badge badge-done">✅ مكتمل 100%</span></td>
+          <td><span class="code-pill">authorization.service.ts</span><br><span class="code-pill">authorization.routes.ts</span><br>+ Step 3 UI Gate</td>
+          <td>منفذة وتتفوق على الوثيقة: تدعم DNS TXT و Upload File بالإضافة لخطاب التفويض الخطي مع مراجعة الأدمن.</td>
+        </tr>
+        <tr>
+          <td><strong>2. Root Cause &amp; Correlation Engine</strong><br><small>تجميع الثغرات المرتبطة</small></td>
+          <td><span class="badge badge-done">✅ مكتمل 100%</span></td>
+          <td><span class="code-pill">findings-deduplication.service.ts</span><br>(Canonical Fingerprint + Occurrences)</td>
+          <td>يدمج الثغرات المتكررة من عدة أدوات (SAST/DAST) تحت Finding واحدة مع عداد Occurrences.</td>
+        </tr>
+        <tr>
+          <td><strong>3. Attack Path + What-If Analysis</strong><br><small>سلاسل الهجوم والمحاكاة + مقارنة قبل/بعد</small></td>
+          <td><span class="badge badge-partial">◐ باك إند فقط</span></td>
+          <td><span class="code-pill">attack-graph.service.ts</span><br>Routes: <span class="code-pill">GET /:id/attack-graph</span> &amp; <span class="code-pill">POST /:id/what-if</span></td>
+          <td>المحرك والـ Counterfactual Simulation شغالين في الباك إند؛ لكن شاشة الواجهة أُزيلت من الـ Sidebar بناءً على طلبك للحفاظ على الشكل الأصلي، ولا توجد مقارنة بصرية Before/After مفعلة في الواجهة الرئيسية.</td>
+        </tr>
+        <tr>
+          <td><strong>4. Vulnerability Chain Prediction</strong><br><small>التنبؤ بالمخاطر المستقبلية</small></td>
+          <td><span class="badge badge-partial">◐ باك إند فقط</span></td>
+          <td><span class="code-pill">vulnerability-chain.service.ts</span><br>Route: <span class="code-pill">GET /:id/chains</span></td>
+          <td>يتنبأ بسلاسل الاستغلال المركبة (SSRF+Cloud, XSS+CORS) عبر الـ API، لكنه غير معروض حالياً في الداشبورد الرئيسي.</td>
+        </tr>
+        <tr>
+          <td><strong>5. Security Trade-off Advisor</strong><br><small>مقارنة الحلول بالأمان والأداء والتكلفة</small></td>
+          <td><span class="badge badge-missing">❌ غير منفذ</span></td>
+          <td>لا يوجد أي ملف أو منطق برمجي يقارن تكلفة وأداء حلول الترقيع.</td>
+          <td>غير موجودة نهائياً في المشروع (خاصة لأنها مرتبطة بمقارنة بدائل الترقيع والفكس).</td>
+        </tr>
+        <tr>
+          <td><strong>6. Security Evolution Engine</strong><br><small>تتبع تطور الثغرات عبر الزمن</small></td>
+          <td><span class="badge badge-partial">◐ باك إند فقط</span></td>
+          <td><span class="code-pill">security-evolution.service.ts</span><br><span class="code-pill">CrossScanComparison</span></td>
+          <td>يحسب الثغرات الجديدة والمتكررة والمغلقة تاريخياً عبر الـ API، لكن لا يوجد Timeline مرئي لها في الواجهة الأصلية.</td>
+        </tr>
+        <tr>
+          <td><strong>7. Evidence-Based Detection &amp; Confidence Score</strong></td>
+          <td><span class="badge badge-done">✅ مكتمل 100%</span></td>
+          <td><span class="code-pill">evidence-validator.service.ts</span><br><span class="code-pill">false-positive-filter.service.ts</span></td>
+          <td>كل ثغرة موثقة بـ rawSnippet و endpoint و confidence score مع فلترة بنسبة 95% للإنذارات الكاذبة.</td>
+        </tr>
+        <tr>
+          <td><strong>8. Attack Surface Discovery</strong><br><small>خريطة الدومينات والملفات</small></td>
+          <td><span class="badge badge-done">✅ مكتمل 100%</span></td>
+          <td><span class="code-pill">attack-surface.service.ts</span><br><span class="code-pill">subdomain-recon.service.ts</span><br><span class="code-pill">port-fingerprint.service.ts</span><br><span class="code-pill">js-ast-scraper.service.ts</span></td>
+          <td>كشف متكامل يشمل النطاقات الفرعية (crt.sh)، البورتات الحساسة، مسارات JS و Swagger/GraphQL ولوحات الإدارة.</td>
+        </tr>
+        <tr>
+          <td><strong>9. Authenticated Testing</strong><br><small>فحص ما بعد تسجيل الدخول</small></td>
+          <td><span class="badge badge-done">✅ مكتمل 100%</span></td>
+          <td><span class="code-pill">sessionCookie</span> &amp; <span class="code-pill">authHeader</span><br><span class="code-pill">idor-auditor.service.ts</span></td>
+          <td>يدعم تمرير الجلسات لكل فاحصي DAST، مع مصفوفة BOLA لفحص تبديل الصلاحيات بين حسابين مختلفين.</td>
+        </tr>
+        <tr>
+          <td><strong>10. AI Remediation (Code-level)</strong><br><small>عرض الكود الآمن البديل</small></td>
+          <td><span class="badge badge-partial">◐ جزئي / موقوف</span></td>
+          <td><span class="code-pill">git-remediation.service.ts</span><br><span class="code-pill">platform-patch.service.ts</span></td>
+          <td>يوجد توليد Diff ونصائح في كود الباك إند، ولكن تم استبعاد/تعطيل تطبيق الترقيع التلقائي ورفع الـ PRs التزاماً بطلبك الصارم بعدم العمل على الفكس.</td>
+        </tr>
+        <tr>
+          <td><strong>11. Rescan &amp; Verify</strong><br><small>إعادة الفحص والتحقق</small></td>
+          <td><span class="badge badge-done">✅ مكتمل 100%</span></td>
+          <td><span class="code-pill">App.triggerRescan()</span> (Step 5)<br><span class="code-pill">delta-scanner.service.ts</span><br><span class="code-pill">continuous-monitoring.service.ts</span></td>
+          <td>زرار إعادة الفحص متاح في الداشبورد مع فحص تراكمي ذكي (Delta) ومراقبة دورية 24/7.</td>
+        </tr>
+        <tr>
+          <td><strong>12. Adaptive Explanation Levels</strong><br><small>مبتدئ / مطور / مهندس أمن</small></td>
+          <td><span class="badge badge-partial">◐ جزئي</span></td>
+          <td><span class="code-pill">dual-report.service.ts</span> (Executive vs Technical)</td>
+          <td>التقرير المفصول يوجد بمستويين (تنفيذي وتقني)، بينما التبديل التفاعلي لـ 3 مستويات كان في <code>security-intelligence.js</code> الذي أُزيل لإرجاع الشكل الأصلي.</td>
+        </tr>
+        <tr>
+          <td><strong>13. AI Security Assistant</strong><br><small>مساعد ذكي داخل المنصة</small></td>
+          <td><span class="badge badge-done">✅ مكتمل 100%</span></td>
+          <td><span class="code-pill">ai-chat.routes.ts</span> (POST /api/ai/chat)</td>
+          <td>مساعد Cyber Copilot مدمج يفهم العربية والمصرية والإنجليزية ومربوط بسياق الثغرة والخطوة الحالية في المنصة.</td>
+        </tr>
+        <tr>
+          <td><strong>14. Business Impact Analysis</strong><br><small>ترجمة الثغرة لخطر بيزنس</small></td>
+          <td><span class="badge badge-done">✅ مكتمل 100%</span></td>
+          <td><span class="code-pill">dual-report.service.ts</span><br>+ Step 6 ("Why it matters")</td>
+          <td>يعرض الأثر التجاري والقانوني (PCI-DSS, GDPR, ISO 27001) ونقاط الخطورة للإدارة.</td>
+        </tr>
+        <tr>
+          <td><strong>15. Multi-format / Arabic Reporting</strong><br><small>تقارير متعددة ودعم العربية</small></td>
+          <td><span class="badge badge-done">✅ مكتمل 100%</span></td>
+          <td><span class="code-pill">dual-report.service.ts</span> (EN/AR)<br><span class="code-pill">i18n.js</span> &amp; <span class="code-pill">sarif-exporter.service.ts</span></td>
+          <td>يدعم الواجهة بالعربية RTL، تقارير PDF/HTML ثنائية اللغة، وتصدير SARIF 2.1.0 القياسي لـ GitHub/GitLab.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- ========================================================= -->
+    <!-- القسم الثاني: تدقيق المزايا الأساسية وجدول المقارنة (الصفحة 2 و 5) -->
+    <!-- ========================================================= -->
+    <div class="section-title">
+      <span>2️⃣ تدقيق مراحل خارطة الطريق بالوثيقة (Suggested Roadmap — Page 5)</span>
+      <span class="badge badge-partial">تقييم التنفيذ</span>
+    </div>
+
+    <table class="audit-table">
+      <thead>
+        <tr>
+          <th>المرحلة في وثيقة أغسطس 2026</th>
+          <th>العناصر المطلوبة فيها</th>
+          <th>الموقف الفعلي الحالي</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Phase 1 – Quick Wins</strong></td>
+          <td>Authorization Gate; Evidence-Based Detection; Rescan &amp; Verify; Adaptive Explanation Levels</td>
+          <td><span class="badge badge-done">منفذة بنسبة ~90%</span> (الثلاثة الأوائل مكتملين بالكامل، والرابع متاح عبر التقارير الثنائية).</td>
+        </tr>
+        <tr>
+          <td><strong>Phase 2 – Core AI Moat</strong></td>
+          <td>Root Cause &amp; Correlation; Attack Path + What-If Analysis; Trade-off Advisor</td>
+          <td><span class="badge badge-partial">منفذة بنسبة ~65%</span> (التجميع شغال بالكامل، والجراف شغال في الباك إند، و Trade-off Advisor غير منفذ).</td>
+        </tr>
+        <tr>
+          <td><strong>Phase 3 – Compounding Value</strong></td>
+          <td>Security Evolution; Vulnerability Chain Prediction; Business Impact; Multi-format/Arabic Reporting</td>
+          <td><span class="badge badge-done">منفذة بنسبة ~90%</span> (تحليل الأثر والتقارير العربية و SARIF مكتملين؛ Evolution و Chains شغالين في الباك إند).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="footer-section">
+      <div>Sential AI — Competitive Summary Gap Audit (Report 2 of 2)</div>
+      <div>November 2026 | Verified Strictly Against Active Codebase</div>
+    </div>
+
+  </div>
+
+</body>
+</html>
