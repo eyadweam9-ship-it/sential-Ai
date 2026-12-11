@@ -5505,10 +5505,10 @@ const App = {
                                 ملخص شامل للمخاطر، الأثر المالي والقانوني، ومصفوفة الامتثال (OWASP Top 10 2026, PCI-DSS v4.0, ISO 27001, GDPR). مخصص للمدراء التنفيذيين وأصحاب القرار.
                             </p>
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <button type="button" class="button button-primary" style="font-size:0.75rem; padding:6px 14px;" onclick="window.open('/api/reports/scan/' + ${targetScanId} + '/view?type=executive&lang=en', '_blank')">
+                                <button type="button" class="button button-primary" style="font-size:0.75rem; padding:6px 14px;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/view?type=executive&lang=en'), '_blank')">
                                     English (PDF / View)
                                 </button>
-                                <button type="button" class="button button-secondary" style="font-size:0.75rem; padding:6px 14px; border-color:#3b82f6; color:#2563eb;" onclick="window.open('/api/reports/scan/' + ${targetScanId} + '/view?type=executive&lang=ar', '_blank')">
+                                <button type="button" class="button button-secondary" style="font-size:0.75rem; padding:6px 14px; border-color:#3b82f6; color:#2563eb;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/view?type=executive&lang=ar'), '_blank')">
                                     🇸🇦 النسخة العربية (PDF / معاينة)
                                 </button>
                             </div>
@@ -5524,10 +5524,10 @@ const App = {
                                 سجل الثغرات الدقيق، إثبات المفهوم PoC والطلبات، سلاسل CVSS v3.1 القياسية، مسارات وأرقام سطور الأكواد، وترقيعات Git Diff الجاهزة للتطبيق.
                             </p>
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <button type="button" class="button button-primary" style="font-size:0.75rem; padding:6px 14px; background:#7c3aed; border-color:#7c3aed;" onclick="window.open('/api/reports/scan/' + ${targetScanId} + '/view?type=technical&lang=en', '_blank')">
+                                <button type="button" class="button button-primary" style="font-size:0.75rem; padding:6px 14px; background:#7c3aed; border-color:#7c3aed;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/view?type=technical&lang=en'), '_blank')">
                                     English (PDF / View)
                                 </button>
-                                <button type="button" class="button button-secondary" style="font-size:0.75rem; padding:6px 14px; border-color:#8b5cf6; color:#7c3aed;" onclick="window.open('/api/reports/scan/' + ${targetScanId} + '/view?type=technical&lang=ar', '_blank')">
+                                <button type="button" class="button button-secondary" style="font-size:0.75rem; padding:6px 14px; border-color:#8b5cf6; color:#7c3aed;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/view?type=technical&lang=ar'), '_blank')">
                                     🇸🇦 النسخة العربية (PDF / معاينة)
                                 </button>
                             </div>
@@ -5672,7 +5672,7 @@ const App = {
 
             const res = await fetch('/api/ai/chat', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: API.authHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify(payload)
             });
 
@@ -6218,7 +6218,7 @@ server {
         const id = this.selectedFindingId;
         if (!id) return;
         try {
-            const res = await fetch(`/api/findings/${id}/config-patch?platform=${platform || 'nginx'}`);
+            const res = await fetch(`/api/findings/${id}/config-patch?platform=${platform || 'nginx'}`, { headers: API.authHeaders() });
             const data = await res.json();
             if (data.success) {
                 const codeEl = document.getElementById('platform-patch-code');
@@ -6236,7 +6236,7 @@ server {
         if (!id) return;
         const sel = document.getElementById('platform-patch-select');
         const plat = sel ? sel.value : 'nginx';
-        window.open(`/api/findings/${id}/download-patch?platform=${plat}`, '_blank');
+        window.open(API.withToken(`/api/findings/${id}/download-patch?platform=${plat}`), '_blank');
         showToast(`Downloading ${plat.toUpperCase()} hardening patch...`, 'info');
     },
 

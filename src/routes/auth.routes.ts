@@ -2,11 +2,9 @@ import { Router, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db';
-import { requireAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { requireAuth, AuthenticatedRequest, JWT_SECRET } from '../middlewares/auth.middleware';
 
 export const authRouter = Router();
-
-const JWT_SECRET = process.env.JWT_SECRET || 'vuln_scanner_admin_super_secret_jwt_key_2026';
 
 function validateEmail(email: string): string {
   if (!email) return 'Email is required.';

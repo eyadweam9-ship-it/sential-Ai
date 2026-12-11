@@ -10,7 +10,7 @@ import { checkAuthorizationGate, extractHostname } from '../services/authorizati
 import { evaluateScope, normalizeScopePath, ScopeRule } from '../services/scope.service';
 import { orchestrateScan } from '../services/scan-orchestrator.service';
 import { countFilesAndLines } from '../utils/file-counter';
-import { optionalAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { optionalAuth, requireAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { OastService } from '../services/oast.service';
 import { ApiSpecImporterService } from '../services/api-spec-importer.service';
 import { SecurityIntentCompilerService } from '../services/security-intent-compiler.service';
@@ -32,6 +32,11 @@ import { YamlTemplateEngineService } from '../services/yaml-template-engine.serv
 import { FalsePositiveFilterService } from '../services/false-positive-filter.service';
 
 export const scanRouter = Router();
+
+// Every scan endpoint (start, progress, history, findings, uploads, recon utilities) needs a
+// logged-in user: scans send traffic to third-party hosts and expose sensitive results.
+// The per-route optionalAuth calls below are now redundant but harmless.
+scanRouter.use(requireAuth);
 
 // Ensure base upload directories exist
 const uploadDir = path.join(process.cwd(), 'uploads');
@@ -874,7 +879,7 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
 
       // Perform URL format, DNS resolution, TLS inspection, and SSRF check
       validationResult = await validateTargetUrl(targetLocation);
-      if (!validationResult.valid && !targetLocation.includes('northstar.io') && !targetLocation.includes('demo')) {
+      if (!validationResult.valid) {
         res.status(400).json({
           success: false,
           error: `Target URL validation failed: ${validationResult.error || 'Blocked by security policy.'}`,

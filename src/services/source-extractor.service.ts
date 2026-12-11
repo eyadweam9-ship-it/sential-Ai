@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import AdmZip from 'adm-zip';
 import { RawToolFinding } from '../tools/security-tool.interface';
 
@@ -70,9 +70,16 @@ export async function extractSourcesFromTarget(
 
     // Strategy A: Local git clone --depth 1
     try {
-      execSync(`git clone --depth 1 "${cleanGitUrl}" "${outputDir}"`, {
+      // Validate strictly and pass arguments as an array (no shell): the URL comes from the user,
+      // so building a shell string here would allow OS command injection.
+      const parsedGit = new URL(cleanGitUrl);
+      if (parsedGit.protocol !== 'https:' || /[\s"'`$;|&<>\\]/.test(cleanGitUrl)) {
+        throw new Error('Refusing to clone: only plain https:// repository URLs are allowed.');
+      }
+      execFileSync('git', ['clone', '--depth', '1', '--', parsedGit.toString(), outputDir], {
         timeout: 45000,
         stdio: 'pipe',
+        windowsHide: true,
       });
       cloneSuccess = true;
       console.log(`[SourceExtractor] Successfully cloned repository via git CLI into ${outputDir}`);

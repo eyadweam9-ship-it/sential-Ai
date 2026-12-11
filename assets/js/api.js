@@ -18,6 +18,19 @@ const API = {
         localStorage.removeItem('sentinel_user');
     },
 
+    // Headers for direct fetch() calls that do not go through request()
+    authHeaders(extra = {}) {
+        const token = this.getToken();
+        return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra };
+    },
+
+    // For links opened in a new tab (report views, downloads), where headers cannot be sent
+    withToken(url) {
+        const token = this.getToken();
+        if (!token) return url;
+        return url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token);
+    },
+
     getUser() {
         try {
             return JSON.parse(localStorage.getItem('sentinel_user'));

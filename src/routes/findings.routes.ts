@@ -3,12 +3,12 @@ import { prisma } from '../config/db';
 import { analyzeFindingWithAI } from '../services/ai-analysis.service';
 import { GitRemediationService } from '../services/git-remediation.service';
 import { PlatformPatchService } from '../services/platform-patch.service';
-import { optionalAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { requireAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
 
 export const findingsRouter = Router();
 
-// Apply optionalAuth to resolve JWT tokens and req.user for tenant-safe filtering
-findingsRouter.use(optionalAuth);
+// Findings are sensitive: a logged-in user is required (Bearer header or ?token= for downloads)
+findingsRouter.use(requireAuth);
 
 /**
  * GET /api/findings/list

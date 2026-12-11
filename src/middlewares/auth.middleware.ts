@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 
 export interface AuthUserPayload {
   id: number;
@@ -12,7 +13,17 @@ export interface AuthenticatedRequest extends Request {
   user?: AuthUserPayload;
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'vuln_scanner_admin_super_secret_jwt_key_2026';
+/**
+ * Single source of the JWT signing secret.
+ * No hardcoded fallback: a secret published in the source code lets anyone forge admin tokens.
+ * If JWT_SECRET is not configured, a random per-process secret is used (tokens reset on restart).
+ */
+export const JWT_SECRET: string = (() => {
+  const configured = (process.env.JWT_SECRET || '').trim();
+  if (configured) return configured;
+  console.warn('⚠️  JWT_SECRET is not set in .env — using a random secret; sessions will reset on restart.');
+  return crypto.randomBytes(48).toString('hex');
+})();
 
 export const requireAdminAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
   const authHeader = req.headers.authorization;
@@ -48,10 +59,25 @@ export const requireAdminAuth = (req: AuthenticatedRequest, res: Response, next:
   }
 };
 
-export const requireAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+/**
+ * Reads the JWT from "Authorization: Bearer <token>", or for GET links opened in a new tab
+ * (report views, CSV/patch downloads) from the ?token= query parameter.
+ */
+function extractToken(req: Request): string | null {
   const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    return authHeader.split(' ')[1] || null;
+  }
+  if (req.method === 'GET' && typeof req.query.token === 'string' && req.query.token.trim()) {
+    return req.query.token.trim();
+  }
+  return null;
+}
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+export const requireAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+  const token = extractToken(req);
+
+  if (!token) {
     res.status(401).json({
       success: false,
       error: 'Authentication required. No token provided.',
@@ -59,7 +85,6 @@ export const requireAuth = (req: AuthenticatedRequest, res: Response, next: Next
     return;
   }
 
-  const token = authHeader.split(' ')[1];
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET) as AuthUserPayload;

@@ -1,6 +1,21 @@
 const http = require('http');
 const PORT = process.env.PORT || 5000;
 
+// Scan endpoints now require login. Defaults to the seeded test user (see src/seed.ts / README);
+// override with TEST_EMAIL / TEST_PASSWORD.
+let AUTH_TOKEN = '';
+function authHeaders() {
+  return AUTH_TOKEN ? { Authorization: `Bearer ${AUTH_TOKEN}` } : {};
+}
+async function login() {
+  const res = await postJson('/api/auth/login', {
+    email: process.env.TEST_EMAIL || 'analyst@scanner.local',
+    password: process.env.TEST_PASSWORD || 'User@123456',
+  });
+  AUTH_TOKEN = (res.body && res.body.token) || '';
+  if (!AUTH_TOKEN) throw new Error(`Test login failed (status ${res.status}). Run "npm run seed" or set TEST_EMAIL/TEST_PASSWORD.`);
+}
+
 async function postJson(path, body) {
   return new Promise((resolve, reject) => {
     const data = JSON.stringify(body);
@@ -12,6 +27,7 @@ async function postJson(path, body) {
       headers: {
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(data),
+        ...authHeaders(),
       },
     }, (res) => {
       let raw = '';
@@ -32,7 +48,7 @@ async function postJson(path, body) {
 
 async function getJson(path) {
   return new Promise((resolve, reject) => {
-    http.get(`http://localhost:${PORT}${path}`, (res) => {
+    http.get(`http://localhost:${PORT}${path}`, { headers: authHeaders() }, (res) => {
       let raw = '';
       res.on('data', chunk => raw += chunk);
       res.on('end', () => {
@@ -48,6 +64,7 @@ async function getJson(path) {
 
 async function runTests() {
   console.log('=== STARTING SENTIAL AI SECURITY ENGINES AUDIT & VERIFICATION ===\n');
+  await login();
 
   // 1. Health
   const health = await getJson('/api/health');

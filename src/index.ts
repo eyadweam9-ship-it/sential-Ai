@@ -84,20 +84,8 @@ app.get(['/dashboard', '/dashboard.html'], (req: Request, res: Response) => {
   res.sendFile(path.join(rootDir, 'dashboard.html'));
 });
 
-app.use('/api/admin', adminRouter);
-app.use('/api/auth', authRouter);
-app.use('/api/authorization', authorizationRouter);
-app.use('/api/scans', scanRouter);
-app.use('/api/scan', scanRouter);
-app.use('/api/findings', findingsRouter);
-app.use('/api/reports', reportsRouter);
-app.use('/api/threat-intel', threatIntelRouter);
-app.use('/api/ai', aiChatRouter);
-app.use('/api', scanRouter);
-
-// Keepalive timer for persistent server process
-setInterval(() => {}, 60000);
-
+// Public health check — registered before the routers because scanRouter is also mounted
+// on '/api' and requires authentication for everything it receives.
 app.get('/api/health', async (req: Request, res: Response) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
@@ -117,52 +105,24 @@ app.get('/api/health', async (req: Request, res: Response) => {
   }
 });
 
-app.post('/api/users', async (req: Request, res: Response) => {
-  try {
-    const { name, email, passwordHash, role } = req.body;
-    const user = await prisma.user.create({
-      data: {
-        name,
-        email,
-        passwordHash,
-        role: role || 'USER',
-        updatedAt: new Date(),
-      },
-    });
-    res.status(201).json({
-      message: 'User created successfully!',
-      user,
-    });
-  } catch (error) {
-    res.status(400).json({
-      error: 'Failed to create user',
-      details: (error as Error).message,
-    });
-  }
-});
+app.use('/api/admin', adminRouter);
+app.use('/api/auth', authRouter);
+app.use('/api/authorization', authorizationRouter);
+app.use('/api/scans', scanRouter);
+app.use('/api/scan', scanRouter);
+app.use('/api/findings', findingsRouter);
+app.use('/api/reports', reportsRouter);
+app.use('/api/threat-intel', threatIntelRouter);
+app.use('/api/ai', aiChatRouter);
+app.use('/api', scanRouter);
 
-app.post('/api/scans/start', async (req: Request, res: Response) => {
-  try {
-    const { targetId } = req.body;
-    const scan = await prisma.scan.create({
-      data: {
-        targetId: Number(targetId),
-        status: 'RUNNING',
-        startedAt: new Date(),
-        updatedAt: new Date(),
-      },
-    });
-    res.status(201).json({
-      message: 'Scan started!',
-      scan,
-    });
-  } catch (error) {
-    res.status(400).json({
-      error: 'Failed to start scan',
-      details: (error as Error).message,
-    });
-  }
-});
+// Keepalive timer for persistent server process
+setInterval(() => {}, 60000);
+
+// Note: the early prototype endpoints POST /api/users (unauthenticated user creation,
+// including ADMIN role) and the legacy POST /api/scans/start were removed.
+// Users register via POST /api/auth/signup (always USER role); admins are created via
+// POST /api/admin/create-admin (admin-only). Scans start via the scan router.
 
 app.listen(port, () => {
   console.log('\n======================================================');

@@ -4,12 +4,12 @@ import path from 'path';
 import { prisma } from '../config/db';
 import { generateScanReport } from '../services/report.service';
 import { generateExecutiveReport, generateTechnicalReport } from '../services/dual-report.service';
-import { optionalAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { requireAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
 
 export const reportsRouter = Router();
 
-// Apply optionalAuth to resolve JWT tokens and req.user for tenant-safe filtering
-reportsRouter.use(optionalAuth);
+// Reports expose scan results: a logged-in user is required (Bearer header or ?token= for new-tab views)
+reportsRouter.use(requireAuth);
 
 /**
  * GET /api/reports/scan/:scanId

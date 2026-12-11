@@ -2,11 +2,9 @@ import { Router, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db';
-import { requireAdminAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { requireAdminAuth, AuthenticatedRequest, JWT_SECRET } from '../middlewares/auth.middleware';
 
 export const adminRouter = Router();
-
-const JWT_SECRET = process.env.JWT_SECRET || 'vuln_scanner_admin_super_secret_jwt_key_2026';
 
 /**
  * POST /api/admin/login

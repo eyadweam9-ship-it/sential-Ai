@@ -3,6 +3,7 @@ import http from 'http';
 import https from 'https';
 import net from 'net';
 import { URL } from 'url';
+import { isDemoHost } from '../config/env';
 
 export interface TlsDetails {
   valid: boolean;
@@ -208,7 +209,7 @@ export async function validateTargetUrl(rawUrl: string, environment: string = 'P
   }
 
   // 2. Demo Targets Handler (app.northstar.io, demo.northstar.io)
-  if (hostname.includes('northstar.io') || hostname.includes('demo.sential')) {
+  if (isDemoHost(hostname)) {
     return {
       valid: true,
       isValid: true,

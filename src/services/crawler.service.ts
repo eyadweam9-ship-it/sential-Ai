@@ -3,6 +3,7 @@ import fs from 'fs';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { isInternalHostname } from './validator.service';
+import { isDemoHost } from '../config/env';
 import { evaluateScope, ScopeRule } from './scope.service';
 
 const execFileAsync = promisify(execFile);
@@ -396,7 +397,9 @@ export async function crawlWebsite(
   let sitemapFound = false;
   let robotsFound = false;
 
-  const isDemo = targetUrl.hostname.includes('northstar.io') || targetUrl.hostname.includes('demo');
+  // Canned resources only for the fictional demo domains with DEMO_MODE=true;
+  // real hosts (e.g. demo.testfire.net) are always crawled for real.
+  const isDemo = isDemoHost(targetUrl.hostname);
 
   if (isDemo) {
     const demoOrigin = targetUrl.origin;

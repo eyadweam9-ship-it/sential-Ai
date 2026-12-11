@@ -103,7 +103,9 @@ export class OsvScannerAdapter implements SecurityToolAdapter {
     const resultPath = path.join(resultsDir, `scan-${input.scanId}-osv.json`);
 
     try {
-      const searchDirs = [input.sourcePath || '', process.cwd()].filter(Boolean);
+      // Only the target's own source tree; never fall back to the scanner's working directory,
+      // otherwise Sential AI's own package.json leaks into every report.
+      const searchDirs = [input.sourcePath || ''].filter(Boolean);
       const manifestNames = [
         'package.json',
         'package-lock.json',

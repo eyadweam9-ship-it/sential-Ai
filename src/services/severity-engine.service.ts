@@ -130,7 +130,15 @@ export function evaluateFindingRisk(finding: RawToolFinding): SeverityEngineEval
     filePath.endsWith('.lock') ||
     filePath.endsWith('.pdf');
 
-  if (isNonExecutableDoc && category !== 'HARDCODED_CREDENTIAL' && category !== 'HARDCODED_SECRET') {
+  // Dependency manifests (package.json, package-lock.json, composer.lock...) are the evidence
+  // location for supply-chain findings, so those findings must never be dropped here.
+  const isManifestBoundCategory =
+    category === 'HARDCODED_CREDENTIAL' ||
+    category === 'HARDCODED_SECRET' ||
+    category === 'VULNERABLE_DEPENDENCY' ||
+    category === 'DEPENDENCY_VULNERABILITY';
+
+  if (isNonExecutableDoc && !isManifestBoundCategory) {
     return {
       severity: 'INFORMATIONAL',
       confidence: 'INFORMATIONAL',

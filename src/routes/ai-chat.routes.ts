@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { ENV } from '../config/env';
 import { prisma } from '../config/db';
 import { knowledgeBaseService, KnowledgeBaseEntry } from '../services/knowledge-base.service';
+import { requireAuth } from '../middlewares/auth.middleware';
 
 export const aiChatRouter = Router();
 
@@ -16,7 +17,8 @@ interface ChatMessage {
  * Understands all questions in Egyptian/Standard Arabic and English.
  * Backed by Google Gemini LLM when available + Comprehensive On-Device Knowledge Base & DevSecOps Expert Engine.
  */
-aiChatRouter.post('/chat', async (req: Request, res: Response): Promise<void> => {
+// Requires login: the chat can load any finding's details by id (context.findingId)
+aiChatRouter.post('/chat', requireAuth, async (req: Request, res: Response): Promise<void> => {
   try {
     const { message, context = {}, history = [] } = req.body;
 

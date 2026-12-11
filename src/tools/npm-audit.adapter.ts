@@ -58,11 +58,12 @@ export class NpmAuditAdapter implements SecurityToolAdapter {
 
       // 2. Audit local project packages or resolve directory
       const sourceDir = input.sourcePath || (input.targetType === 'FILE_ZIP' ? input.targetUrl : null);
-      const resolvedDir = sourceDir && fs.existsSync(sourceDir) ? sourceDir : process.cwd();
-      const pkgPath = path.join(resolvedDir, 'package.json');
+      // Never fall back to the scanner's own directory when the target has no source tree.
+      const resolvedDir = sourceDir && fs.existsSync(sourceDir) ? sourceDir : undefined;
+      const pkgPath = resolvedDir ? path.join(resolvedDir, 'package.json') : '';
 
       let auditJson: any = null;
-      if (fs.existsSync(pkgPath)) {
+      if (pkgPath && fs.existsSync(pkgPath)) {
         try {
           const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
           const { stdout, stderr } = await execFileAsync(npmCmd, ['audit', '--json'], {

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import dns from 'dns';
 import { prisma } from '../config/db';
+import { isDemoHost } from '../config/env';
 
 const resolveTxtAsync = dns.promises.resolveTxt;
 const lookupAsync = dns.promises.lookup;
@@ -165,8 +166,8 @@ export async function verifyDnsChallenge(targetId: number | string, customToken?
     };
   }
 
-  // Demo / local bypass simulation for testing
-  const isDemo = hostname.includes('northstar.io') || hostname.includes('demo') || hostname.includes('localhost');
+  // Demo bypass: only fictional demo domains, and only when DEMO_MODE=true
+  const isDemo = isDemoHost(hostname);
   if (isDemo) {
     if (activeVerification) {
       await prisma.authorizationVerification.update({
@@ -374,8 +375,8 @@ export async function verifyFileChallenge(targetId: number | string) {
     };
   }
 
-  // Demo / local test bypass simulation
-  const isDemo = hostname.includes('northstar.io') || hostname.includes('demo');
+  // Demo bypass: only fictional demo domains, and only when DEMO_MODE=true
+  const isDemo = isDemoHost(hostname);
   if (isDemo) {
     await prisma.authorizationVerification.update({
       where: { id: activeVerification.id },

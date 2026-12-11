@@ -200,9 +200,8 @@ export class CodeqlAdapter implements SecurityToolAdapter {
       // 1. Audit uploaded project source repository if available
       if (input.sourcePath && fs.existsSync(input.sourcePath)) {
         this.collectSourceFiles(input.sourcePath, filesToAudit, 300);
-      } else if (!input.targetUrl) {
-        this.collectSourceFiles(path.join(process.cwd(), 'src'), filesToAudit, 40);
       }
+      // No source tree means nothing to audit: never fall back to the scanner's own src/.
 
       // 2. Perform Comprehensive Inter-Procedural Data-Flow Taint Analysis
       for (const file of filesToAudit) {

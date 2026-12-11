@@ -193,7 +193,7 @@
         try {
             const res = await fetch(`/api/scan/${scanId}/what-if`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: (window.API ? API.authHeaders({ 'Content-Type': 'application/json' }) : { 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ fixedFindingIds: ids }),
             });
             const data = await res.json();
@@ -268,7 +268,7 @@
         try {
             const res = await fetch('/api/scan/intent/compile-and-test', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: (window.API ? API.authHeaders({ 'Content-Type': 'application/json' }) : { 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ targetUrl, intentText: text }),
             });
             const data = await res.json();
@@ -361,7 +361,7 @@
         try {
             const res = await fetch('/api/scan/monitoring/run-pass', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: (window.API ? API.authHeaders({ 'Content-Type': 'application/json' }) : { 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ url: targetUrl }),
             });
             const data = await res.json();
@@ -432,7 +432,7 @@
         try {
             const res = await fetch('/api/scan/alerts/test', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: (window.API ? API.authHeaders({ 'Content-Type': 'application/json' }) : { 'Content-Type': 'application/json' }),
                 body: JSON.stringify({
                     webhookUrl: slack || discord || teams,
                     channelType: slack ? 'slack' : (discord ? 'discord' : 'teams'),

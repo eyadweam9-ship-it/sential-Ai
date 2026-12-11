@@ -15,6 +15,7 @@ import {
   extractHostname,
 } from '../services/authorization.service';
 import { prisma } from '../config/db';
+import { requireAdminAuth } from '../middlewares/auth.middleware';
 
 export const authorizationRouter = Router();
 
@@ -334,7 +335,7 @@ authorizationRouter.post('/check-gate', async (req: Request, res: Response): Pro
  * GET /api/admin/authorizations
  * List written authorization requests for Admin Review
  */
-authorizationRouter.get('/admin/list', async (req: Request, res: Response): Promise<void> => {
+authorizationRouter.get('/admin/list', requireAdminAuth, async (req: Request, res: Response): Promise<void> => {
   try {
     const status = req.query.status as string;
     const requests = await getAdminAuthorizationRequests(status);
@@ -353,7 +354,7 @@ authorizationRouter.get('/admin/list', async (req: Request, res: Response): Prom
  * PATCH /api/admin/authorizations/:id/review
  * Admin action: APPROVED, REJECTED, NEEDS_CHANGES
  */
-authorizationRouter.patch('/admin/:id/review', async (req: Request, res: Response): Promise<void> => {
+authorizationRouter.patch('/admin/:id/review', requireAdminAuth, async (req: Request, res: Response): Promise<void> => {
   try {
     const requestId = Number(req.params.id);
     const { decision, reason, adminName } = req.body;

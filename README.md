@@ -37,8 +37,10 @@ These models provide the initial structure needed to connect users, projects, ta
 ### B. Backend API Setup
 The initial backend server was set up using Node.js, TypeScript, and Express.js. A few API endpoints were added to test the basic functionality:
 - `GET /api/health` — Checks whether the server is running and verifies database connectivity.
-- `POST /api/users` — Provides an initial endpoint for creating users.
-- `POST /api/scans/start` — Provides an initial endpoint for starting a scan and updating its status.
+- `POST /api/auth/signup` — Registers a new user (always created with the `USER` role).
+- `POST /api/scans/start` — Starts a scan (requires a logged-in user).
+
+> All scan, findings, report and AI-chat endpoints require a JWT (`Authorization: Bearer <token>`; new-tab report links use `?token=`). `JWT_SECRET` must be set in `.env`. `DEMO_MODE=true` lets the fictional `*.northstar.io` demo domains skip ownership verification — keep it `false` outside live demos.
 
 ### C. Development Environment
 The basic development environment was configured, including:

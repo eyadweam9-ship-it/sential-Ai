@@ -209,7 +209,8 @@ export class CheckovAdapter implements SecurityToolAdapter {
     const resultPath = path.join(storageDir, `scan-${input.scanId}-checkov.json`);
 
     try {
-      const searchDirs = [input.sourcePath, process.cwd()].filter(Boolean) as string[];
+      // Only the target's own source tree; never audit the scanner's own working directory.
+      const searchDirs = [input.sourcePath].filter(Boolean) as string[];
 
       for (const searchDir of searchDirs) {
         if (!fs.existsSync(searchDir)) continue;

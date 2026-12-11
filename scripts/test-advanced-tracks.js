@@ -6,6 +6,21 @@ const http = require('http');
 const PORT = process.env.PORT || 5000;
 const BASE_URL = `http://localhost:${PORT}`;
 
+// Scan endpoints now require login. Defaults to the seeded test user (see src/seed.ts / README);
+// override with TEST_EMAIL / TEST_PASSWORD.
+let AUTH_TOKEN = '';
+function authHeaders() {
+  return AUTH_TOKEN ? { Authorization: `Bearer ${AUTH_TOKEN}` } : {};
+}
+async function login() {
+  const res = await postJson('/api/auth/login', {
+    email: process.env.TEST_EMAIL || 'analyst@scanner.local',
+    password: process.env.TEST_PASSWORD || 'User@123456',
+  });
+  AUTH_TOKEN = (res.data && res.data.token) || '';
+  if (!AUTH_TOKEN) throw new Error(`Test login failed (status ${res.status}). Run "npm run seed" or set TEST_EMAIL/TEST_PASSWORD.`);
+}
+
 function postJson(urlPath, data) {
   return new Promise((resolve, reject) => {
     const url = new URL(urlPath, BASE_URL);
@@ -17,6 +32,7 @@ function postJson(urlPath, data) {
         headers: {
           'Content-Type': 'application/json',
           'Content-Length': Buffer.byteLength(bodyStr),
+          ...authHeaders(),
         },
       },
       (res) => {
@@ -41,7 +57,7 @@ function getJson(urlPath) {
   return new Promise((resolve, reject) => {
     const url = new URL(urlPath, BASE_URL);
     http
-      .get(url, (res) => {
+      .get(url, { headers: authHeaders() }, (res) => {
         let raw = '';
         res.on('data', (c) => (raw += c));
         res.on('end', () => {
@@ -60,6 +76,7 @@ async function runAllTests() {
   console.log('===============================================================');
   console.log('🚀 Running Sential AI Advanced 4-Track Verification Test Suite');
   console.log('===============================================================\n');
+  await login();
 
   let passed = 0;
   let total = 0;
