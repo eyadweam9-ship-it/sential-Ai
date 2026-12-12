@@ -89,4 +89,15 @@ if ($trivyExe) {
   else { Write-Output 'trivy: DB download skipped (no network). Re-run this script when online.' }
 }
 
+# Nuclei needs its template library; without it the scanner cannot run. Download into .tools so the
+# tool-locator finds it. Best effort: if offline, Nuclei reports itself as "templates not downloaded".
+$nucleiExe = (Get-ChildItem (Join-Path $dest 'nuclei') -Recurse -Filter nuclei.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+if ($nucleiExe) {
+  $tplDir = Join-Path $dest 'nuclei-templates'
+  & $nucleiExe -update-templates -update-template-dir $tplDir -disable-update-check
+  $tplCount = (Get-ChildItem $tplDir -Recurse -Filter *.yaml -ErrorAction SilentlyContinue | Measure-Object).Count
+  if ($tplCount -gt 0) { Write-Output "nuclei: $tplCount templates downloaded" }
+  else { Write-Output 'nuclei: templates NOT downloaded (no network). Re-run this script when online.' }
+}
+
 Write-Output 'Tool setup finished.'

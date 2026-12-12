@@ -32,6 +32,13 @@ export class NucleiAdapter implements SecurityToolAdapter {
     if (!input.targetUrl || !/^https?:\/\//i.test(input.targetUrl)) {
       return { toolName: this.name, toolVersion: this.version, success: true, exitCode: 0, durationMs: Date.now() - started, findings: [], skippedReason: 'No live URL to scan (source-only target).' };
     }
+    // Nuclei is useless without its template library and exits fatally if it is missing. If the
+    // templates were never downloaded (often because the machine had no network during setup), say so
+    // clearly as a skip instead of a hard failure.
+    const templatesDir = ToolLocator.nucleiTemplates();
+    if (!templatesDir) {
+      return { toolName: this.name, toolVersion: this.version, success: true, exitCode: 0, durationMs: Date.now() - started, findings: [], skippedReason: 'Nuclei templates are not downloaded. Run "nuclei -update-templates" (needs internet) or scripts/install-tools.ps1 when online.' };
+    }
 
     const rps = Math.max(1, Math.round(input.rateLimitRps ?? (input.environment === 'PRODUCTION' ? 5 : 20)));
     // On a live site stay with passive/safe templates; the heavier intrusive set is for staging only.
@@ -63,8 +70,7 @@ export class NucleiAdapter implements SecurityToolAdapter {
       } catch { /* fall back to the single -target already in args */ }
     }
 
-    const templates = ToolLocator.nucleiTemplates();
-    if (templates) args.push('-templates', templates);
+    args.push('-templates', templatesDir);
     if (input.sessionCookie) args.push('-header', `Cookie: ${input.sessionCookie}`);
     if (input.authHeader) args.push('-header', `Authorization: ${input.authHeader}`);
 

@@ -9,6 +9,7 @@ import { reconTarget } from '../src/scanner/recon';
 import { referencesAnObject } from '../src/scanner/idor-auditor';
 import { normalizeCwe } from '../src/services/correlation.service';
 import { parseOpenApi } from '../src/scanner/site-map';
+import { fingerprint } from '../src/scanner/tech-fingerprint';
 
 // Lets the gateway treat a 127.0.0.1 test server as if it were a live production site.
 process.env.SENTIAL_ALLOW_LOCAL_PRODUCTION = 'true';
@@ -124,6 +125,28 @@ test('OpenAPI parser turns a spec into concrete endpoints with sample params', (
   assert.equal(ops[0].method, 'GET');
   assert.ok(ops[0].url.startsWith('https://api.test/v1/users/'));
   assert.ok('verbose' in ops[0].query);
+});
+
+test('technology fingerprint reads headers, cookies and HTML', () => {
+  const fp = fingerprint(
+    { server: 'Apache/2.4.29 (Ubuntu)', 'x-powered-by': 'PHP/7.2.5' },
+    ['wordpress_logged_in_abc=1; path=/'],
+    '<meta name="generator" content="WordPress 6.1"><script src="/wp-includes/js/jquery-3.5.1.min.js"></script>'
+  );
+  const names = fp.technologies.map((t) => t.name);
+  assert.ok(names.includes('Apache httpd'));
+  assert.ok(names.includes('PHP'));
+  assert.ok(names.includes('WordPress'));
+  assert.equal(fp.isWordPress, true);
+  assert.equal(fp.cms, 'WordPress');
+  // Apache and PHP both leak a version here.
+  assert.ok(fp.versionDisclosures.length >= 2);
+});
+
+test('fingerprint stays empty for a bare response', () => {
+  const fp = fingerprint({ 'content-type': 'text/html' }, [], '<html><body>hi</body></html>');
+  assert.equal(fp.technologies.length, 0);
+  assert.equal(fp.isWordPress, false);
 });
 
 test('recon crawls a clean site within scope and stays read-only on production', async () => {

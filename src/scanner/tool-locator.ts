@@ -12,6 +12,17 @@ const exe = (name: string) => (process.platform === 'win32' ? `${name}.exe` : na
 
 const cache = new Map<string, string | null>();
 
+/** True when a directory tree actually contains at least one .yaml template (not just an empty folder). */
+function hasYaml(dir: string, maxDepth: number): boolean {
+  let entries: fs.Dirent[];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+  for (const e of entries) {
+    if (e.isFile() && /\.ya?ml$/i.test(e.name)) return true;
+    if (e.isDirectory() && maxDepth > 0 && !e.name.startsWith('.') && hasYaml(path.join(dir, e.name), maxDepth - 1)) return true;
+  }
+  return false;
+}
+
 function findUnder(dir: string, fileName: string, maxDepth = 4): string | null {
   if (!fs.existsSync(dir)) return null;
   const direct = path.join(dir, fileName);
@@ -87,8 +98,19 @@ export const ToolLocator = {
 
   nucleiTemplates(): string | null {
     return resolve('nuclei-templates', () => {
-      const dir = path.join(TOOLS_DIR, 'nuclei-templates');
-      return fs.existsSync(dir) ? dir : null;
+      // Prefer the copy bundled under .tools; fall back to nuclei's default home location. A directory
+      // only counts if it actually holds templates — an empty folder would make nuclei fail with
+      // "no templates provided".
+      const candidates = [
+        path.join(TOOLS_DIR, 'nuclei-templates'),
+        path.join(process.env.USERPROFILE || process.env.HOME || '', 'nuclei-templates'),
+      ];
+      for (const dir of candidates) {
+        try {
+          if (fs.existsSync(dir) && hasYaml(dir, 3)) return dir;
+        } catch { /* keep looking */ }
+      }
+      return null;
     });
   },
 };
