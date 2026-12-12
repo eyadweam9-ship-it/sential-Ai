@@ -1,27 +1,80 @@
-import { SecurityToolAdapter, ToolInput, ToolExecutionResult } from './security-tool.interface';
+import { SecurityToolAdapter, ToolInput, ToolExecutionResult, RawToolFinding } from './security-tool.interface';
+import { HttpGateway } from '../scanner/http-gateway';
+import { fingerprint } from '../scanner/tech-fingerprint';
 
 /**
- * WhatWeb needs a Ruby runtime. Technology fingerprinting is covered by the real httpx binary and by
- * Nuclei's technology-detection templates, so this adapter reports honestly rather than faking output.
+ * Native technology fingerprinting — the job WhatWeb does — without needing a Ruby runtime. It makes
+ * one safe request through the gateway (read-only, in-scope, rate-limited) and identifies the server,
+ * language, framework, CMS and client libraries from the response. The technology list is reported as
+ * an informational finding; a version banner that a server leaks is reported as a real LOW issue.
  */
 export class WhatwebAdapter implements SecurityToolAdapter {
   readonly name = 'WHATWEB';
-  readonly version = 'not-installed';
+  readonly version = 'native-1.0';
   readonly supportedTargetTypes: Array<'URL' | 'FILE_ZIP' | 'HYBRID'> = ['URL', 'HYBRID'];
 
   async isAvailable(): Promise<boolean> {
-    return false;
+    return true;
   }
 
-  async run(_input: ToolInput): Promise<ToolExecutionResult> {
-    return {
-      toolName: this.name,
-      toolVersion: this.version,
-      success: true,
-      exitCode: 0,
-      durationMs: 0,
-      findings: [],
-      skippedReason: 'WhatWeb is not installed (requires a Ruby runtime). Technology detection is covered by httpx and Nuclei.',
-    };
+  async run(input: ToolInput): Promise<ToolExecutionResult> {
+    const started = Date.now();
+    const base = { toolName: this.name, toolVersion: this.version, exitCode: 0, durationMs: 0 };
+    if (!input.targetUrl || !/^https?:\/\//i.test(input.targetUrl)) {
+      return { ...base, success: true, durationMs: Date.now() - started, findings: [], skippedReason: 'No live URL to fingerprint (source-only target).' };
+    }
+
+    try {
+      const gw = new HttpGateway({
+        baseUrl: input.targetUrl,
+        environment: (input.environment || 'PRODUCTION').toUpperCase() as any,
+        scope: input.scope,
+        rateLimitRps: input.rateLimitRps,
+        credentials: { cookie: input.sessionCookie, authorization: input.authHeader },
+      });
+      const res = await gw.tryRequest(input.targetUrl, { followRedirects: true });
+      if (!res) {
+        return { ...base, success: false, durationMs: Date.now() - started, findings: [], errorSummary: 'The target did not respond to the fingerprint request.' };
+      }
+
+      const fp = fingerprint(res.headers, res.setCookies, res.body);
+      const findings: RawToolFinding[] = [];
+
+      if (fp.technologies.length > 0) {
+        const list = fp.technologies.map((t) => (t.version ? `${t.name} ${t.version}` : t.name)).join(', ');
+        findings.push({
+          title: 'Technology fingerprint',
+          severity: 'INFO',
+          confidence: 'INFORMATIONAL',
+          verificationStatus: 'VERIFIED',
+          category: 'RECON',
+          sourceRuleId: 'whatweb:fingerprint',
+          targetUrl: input.targetUrl,
+          evidenceSummary: `Detected technologies: ${list}.${fp.cms ? ` CMS: ${fp.cms}.` : ''}`,
+          rawSnippet: `Server: ${res.headers['server'] || 'n/a'}\nX-Powered-By: ${res.headers['x-powered-by'] || 'n/a'}\nTechnologies: ${list}`,
+          remediation: 'Informational — confirms the stack the other auditors should target. No action needed by itself.',
+        });
+      }
+
+      for (const d of fp.versionDisclosures) {
+        findings.push({
+          title: `Server discloses software version (${d.header})`,
+          severity: 'LOW',
+          confidence: 'CONFIRMED',
+          verificationStatus: 'VERIFIED',
+          category: 'INFORMATION_DISCLOSURE',
+          sourceRuleId: 'whatweb:version-disclosure',
+          targetUrl: input.targetUrl,
+          evidenceSummary: `The "${d.header}" response header reveals an exact software version ("${d.value}"). Attackers use the version to look up known exploits for that build.`,
+          rawSnippet: `${d.header}: ${d.value}`,
+          remediation: `Suppress version details in the "${d.header}" header (e.g. ServerTokens Prod on Apache, server_tokens off on nginx, remove X-Powered-By).`,
+          cwe: 'CWE-200',
+        });
+      }
+
+      return { ...base, success: true, durationMs: Date.now() - started, findings, resultPath: undefined };
+    } catch (err) {
+      return { ...base, success: false, durationMs: Date.now() - started, findings: [], errorSummary: (err as Error).message };
+    }
   }
 }
