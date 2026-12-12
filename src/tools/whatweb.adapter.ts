@@ -30,11 +30,16 @@ export class WhatwebAdapter implements SecurityToolAdapter {
         environment: (input.environment || 'PRODUCTION').toUpperCase() as any,
         scope: input.scope,
         rateLimitRps: input.rateLimitRps,
+        // Fingerprinting only needs headers and a little HTML. The default 12s was too short for slow
+        // sites (the request timed out before the full page arrived), so allow longer and cap the body.
+        timeoutMs: 30_000,
         credentials: { cookie: input.sessionCookie, authorization: input.authHeader },
       });
-      const res = await gw.tryRequest(input.targetUrl, { followRedirects: true });
+      // One retry: a single slow first byte should not lose the whole fingerprint.
+      let res = await gw.tryRequest(input.targetUrl, { followRedirects: true, maxBodyBytes: 300 * 1024 });
+      if (!res) res = await gw.tryRequest(input.targetUrl, { followRedirects: true, maxBodyBytes: 300 * 1024 });
       if (!res) {
-        return { ...base, success: false, durationMs: Date.now() - started, findings: [], errorSummary: 'The target did not respond to the fingerprint request.' };
+        return { ...base, success: false, durationMs: Date.now() - started, findings: [], errorSummary: 'The target did not respond to the fingerprint request (no response within 30s, after one retry).' };
       }
 
       const fp = fingerprint(res.headers, res.setCookies, res.body);
