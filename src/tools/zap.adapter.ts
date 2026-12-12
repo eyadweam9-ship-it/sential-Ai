@@ -88,7 +88,7 @@ export class ZapAdapter implements SecurityToolAdapter {
       urls:
         - ${JSON.stringify(url)}
       includePaths:
-        - "${this.escapeRegex(url)}.*"
+        - '${this.escapeRegex(url).replace(/'/g, "''")}.*'
   parameters:
     failOnError: false
     failOnWarning: false

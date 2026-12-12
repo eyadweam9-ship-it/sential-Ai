@@ -4,6 +4,33 @@ import { execFileSync } from 'child_process';
 import AdmZip from 'adm-zip';
 import { RawToolFinding } from '../tools/security-tool.interface';
 
+/** Reads the first bytes of a URL (ranged GET) so we can inspect a file's signature, not guess. */
+async function readMagicBytes(url: string): Promise<Buffer> {
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'SentinelAI-Security-Auditor/2.0', Range: 'bytes=0-15' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok && res.status !== 206) return Buffer.alloc(0);
+    return Buffer.from(await res.arrayBuffer()).subarray(0, 16);
+  } catch {
+    return Buffer.alloc(0);
+  }
+}
+
+/** Returns the archive kind when the bytes start with a known archive signature, else null. */
+function detectArchive(b: Buffer): 'ZIP' | 'GZIP' | 'TAR' | '7Z' | 'RAR' | null {
+  if (b.length < 4) return null;
+  // Guard against an HTML/text page served with a misleading content-type.
+  const head = b.toString('latin1').trimStart().toLowerCase();
+  if (head.startsWith('<') || head.startsWith('{') || head.startsWith('<!do')) return null;
+  if (b[0] === 0x50 && b[1] === 0x4b && (b[2] === 0x03 || b[2] === 0x05 || b[2] === 0x07)) return 'ZIP'; // PK..
+  if (b[0] === 0x1f && b[1] === 0x8b) return 'GZIP';
+  if (b[0] === 0x37 && b[1] === 0x7a && b[2] === 0xbc && b[3] === 0xaf) return '7Z';
+  if (b.toString('latin1', 0, 6) === 'Rar!\x1a\x07') return 'RAR';
+  return null;
+}
+
 export interface SourceExtractionResult {
   extractedDir?: string;
   extractedFilesCount: number;
@@ -123,20 +150,8 @@ export async function extractSourcesFromTarget(
         result.isGitRepoCloned = true;
         result.extractedDir = outputDir;
         result.extractedFilesCount = totalFiles;
-
-        result.findings.push({
-          title: 'Source Code Repository Cloned for Full SAST & Taint Analysis',
-          severity: 'LOW',
-          confidence: 'CONFIRMED',
-          category: 'RECON_DISCOVERY',
-          sourceRuleId: 'recon.git-repo-cloned',
-          targetUrl: cleanGitUrl,
-          evidenceSummary: `Successfully extracted complete source tree from repository ${cleanGitUrl} (${totalFiles} source files). Full inter-procedural taint flow, AST signatures, and AI reasoning enabled.`,
-          rawSnippet: `Repository: ${cleanGitUrl}\nTotal Classified Source Files: ${totalFiles}\nTarget Workspace: ${outputDir}`,
-          remediation: 'Ensure private repository access tokens and secrets are not publicly exposed in committed files.',
-          cwe: 'CWE-200',
-        });
-
+        // Cloning a repository the user asked us to scan is normal setup, not a vulnerability, so it
+        // is no longer reported as a finding. Real issues in the code are raised by the SAST tools.
         return result;
       }
     }
@@ -210,32 +225,42 @@ export async function extractSourcesFromTarget(
       if (bRes.status === 200) {
         const cType = bRes.headers.get('content-type') || '';
         const cLen = parseInt(bRes.headers.get('content-length') || '0', 10);
-        if (cType.includes('zip') || cType.includes('tar') || cType.includes('octet-stream') || cLen > 1000) {
-          result.exposedBackups.push(bPath);
-          result.findings.push({
-            title: `Exposed Source Code Archive (${bPath})`,
-            severity: 'CRITICAL',
-            confidence: 'CONFIRMED',
-            category: 'INFORMATION_DISCLOSURE',
-            sourceRuleId: 'recon.exposed-backup-archive',
-            targetUrl: bUrl.toString(),
-            evidenceSummary: `Publicly downloadable archive file "${bPath}" discovered on web root (${Math.round(cLen / 1024)} KB).`,
-            rawSnippet: `HTTP HEAD ${bPath}\nStatus: 200 OK\nContent-Type: ${cType}\nContent-Length: ${cLen} bytes`,
-            remediation: 'Immediately remove temporary backup and archive files from production web-accessible root directories.',
-            cwe: 'CWE-530',
-          });
+        // A 200 alone means nothing: many servers (single-page apps, custom error handlers) answer
+        // 200 with the same HTML page for every path. Before reporting an exposed archive we download
+        // the first bytes and confirm the file really starts with an archive signature. An HTML page
+        // is never a zip/tar/gzip, so this removes the "every path is a CRITICAL archive" false
+        // positive. The HEAD content-type is only a first filter.
+        const htmlLike = /text\/html|application\/xhtml|text\/plain|application\/json/i.test(cType);
+        if (!htmlLike) {
+          const magic = await readMagicBytes(bUrl.toString());
+          const archive = detectArchive(magic);
+          if (archive) {
+            result.exposedBackups.push(bPath);
+            result.findings.push({
+              title: `Exposed Source Code Archive (${bPath})`,
+              severity: 'CRITICAL',
+              confidence: 'CONFIRMED',
+              category: 'INFORMATION_DISCLOSURE',
+              sourceRuleId: 'recon.exposed-backup-archive',
+              targetUrl: bUrl.toString(),
+              evidenceSummary: `Publicly downloadable ${archive} archive "${bPath}" confirmed on the web root${cLen ? ` (${Math.round(cLen / 1024)} KB)` : ''}. Its first bytes match the ${archive} file signature.`,
+              rawSnippet: `GET ${bPath}\nStatus: 200 OK\nContent-Type: ${cType}\nContent-Length: ${cLen} bytes\nFile signature: ${archive}`,
+              remediation: 'Immediately remove temporary backup and archive files from production web-accessible root directories.',
+              cwe: 'CWE-530',
+            });
 
-          // Download and extract if under 50MB
-          if (cLen > 0 && cLen < 50 * 1024 * 1024 && cType.includes('zip')) {
-            try {
-              const fullRes = await fetch(bUrl.toString(), { signal: AbortSignal.timeout(15000) });
-              if (fullRes.ok) {
-                const buf = Buffer.from(await fullRes.arrayBuffer());
-                const zip = new AdmZip(buf);
-                zip.extractAllTo(outputDir, true);
-                console.log(`[SourceExtractor] Successfully downloaded and extracted ${bPath}`);
-              }
-            } catch {}
+            // Download and extract if it is a zip under 50MB.
+            if (archive === 'ZIP' && cLen > 0 && cLen < 50 * 1024 * 1024) {
+              try {
+                const fullRes = await fetch(bUrl.toString(), { signal: AbortSignal.timeout(15000) });
+                if (fullRes.ok) {
+                  const buf = Buffer.from(await fullRes.arrayBuffer());
+                  const zip = new AdmZip(buf);
+                  zip.extractAllTo(outputDir, true);
+                  console.log(`[SourceExtractor] Successfully downloaded and extracted ${bPath}`);
+                }
+              } catch {}
+            }
           }
         }
       }
@@ -443,19 +468,11 @@ export async function extractSourcesFromTarget(
   }
 
   if (scrapedScriptsCount > 0) {
+    // Scraping scripts is a normal recon step, not a vulnerability. We keep the files for the SAST
+    // and secret-scanning stages, but we do not report "scripts exist" as a finding — every site has
+    // client-side scripts, so that was pure noise. A real issue (a secret inside a script) is raised
+    // by Gitleaks/Semgrep when they analyse these files.
     result.extractedFilesCount += scrapedScriptsCount;
-    result.findings.push({
-      title: 'Client-Side Scripts Scraped for Static Analysis',
-      severity: 'LOW',
-      confidence: 'CONFIRMED',
-      category: 'RECON_DISCOVERY',
-      sourceRuleId: 'recon.client-scripts-scraped',
-      targetUrl: targetUrl.toString(),
-      evidenceSummary: `Scraped ${scrapedScriptsCount} client-side JavaScript files and inline scripts from ${targetUrl.toString()}. Scripts indexed for SAST secret discovery and DOM XSS analysis.`,
-      rawSnippet: `Target URL: ${targetUrl.toString()}\nScraped Scripts: ${scrapedScriptsCount}\nLocation: storage/extracted-sources/scan-${scanId}/client-scripts/`,
-      remediation: 'Audit client-side scripts to ensure sensitive API keys, internal endpoints, and logic are not exposed.',
-      cwe: 'CWE-200',
-    });
   }
 
   // Final check: if any source files exist in outputDir, designate it as extractedDir

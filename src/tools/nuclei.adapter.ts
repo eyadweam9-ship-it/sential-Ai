@@ -70,10 +70,15 @@ export class NucleiAdapter implements SecurityToolAdapter {
 
     try { fs.writeFileSync(outPath, ''); } catch { /* best effort */ }
 
+    // Nuclei copies a .nuclei-ignore file into its config dir on startup; if the dir does not exist
+    // it fails before scanning. Create it first so the run is not lost to a missing folder.
+    const configDir = path.join(resultsDir, 'config');
+    try { fs.mkdirSync(configDir, { recursive: true }); } catch { /* best effort */ }
+
     const timeoutMs = Math.min(input.timeoutMs ?? 180_000, input.environment === 'PRODUCTION' ? 240_000 : 420_000);
     const run = await runProcess(bin, args, {
       timeoutMs,
-      env: { HOME: os.tmpdir(), NUCLEI_CONFIG_DIR: path.join(resultsDir, 'config') },
+      env: { HOME: os.tmpdir(), NUCLEI_CONFIG_DIR: configDir },
     });
 
     const findings = this.parse(outPath);

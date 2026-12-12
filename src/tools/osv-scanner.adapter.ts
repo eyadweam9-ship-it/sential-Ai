@@ -33,9 +33,14 @@ export class OsvScannerAdapter implements SecurityToolAdapter {
     if (run.timedOut) return failed(this.name, this.version, started, findings, 'Timed out.', 124, outPath);
     // osv-scanner exits 1 when it finds vulnerabilities and 0 when clean; 127/128 mean it could not run.
     if (!fs.existsSync(outPath) && run.exitCode !== 0) {
-      const stderr = lastLines(run.stderr);
+      const stderr = `${lastLines(run.stderr)}\n${lastLines(run.stdout)}`;
       if (/network|connection|lookup|dial|timeout/i.test(stderr)) return skipped(this.name, this.version, started, 'Could not reach the OSV database (offline); dependency check skipped.');
-      return failed(this.name, this.version, started, findings, stderr || `Exited with code ${run.exitCode}`, run.exitCode ?? 1, outPath);
+      // A URL scan often extracts only front-end scripts with no dependency manifest. That is "nothing
+      // to scan", not a failure, so report it as skipped rather than a scary error.
+      if (/no package sources found|could not extract|no lockfiles/i.test(stderr)) {
+        return skipped(this.name, this.version, started, 'No dependency manifests (package-lock.json, requirements.txt, etc.) were found to scan.');
+      }
+      return failed(this.name, this.version, started, findings, lastLines(run.stderr) || `Exited with code ${run.exitCode}`, run.exitCode ?? 1, outPath);
     }
     return ok(this.name, this.version, started, findings, outPath);
   }
