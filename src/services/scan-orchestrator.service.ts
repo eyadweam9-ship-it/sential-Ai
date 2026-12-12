@@ -31,6 +31,7 @@ import { SecurityIntentCompilerService } from './security-intent-compiler.servic
 import { ContinuousMonitoringService } from './continuous-monitoring.service';
 import { OmnichannelAlertService } from './omnichannel-alerts.service';
 import { reconTarget, ReconResult } from '../scanner/recon';
+import { HttpGateway } from '../scanner/http-gateway';
 import { auditIdor } from '../scanner/idor-auditor';
 import { correlateFindings } from './correlation.service';
 import { diffAgainstPreviousScan } from './scan-diff.service';
@@ -420,6 +421,16 @@ export async function orchestrateScan(scanId: number): Promise<void> {
         // discover through the safe gateway, instead of only hitting the home page.
         let discoveredUrls: string[] = [];
         let discoveredHtml: string[] = [];
+        // One safe gateway for the active injection auditors: it enforces scope, rate limits, the
+        // production read-only rule and metadata/private-IP blocking on every probe they send.
+        const auditGateway = new HttpGateway({
+          baseUrl: target.url,
+          environment: (target.environment || 'PRODUCTION').toUpperCase() as any,
+          scope: parsedScope,
+          rateLimitRps,
+          credentials: { cookie: sessionCookie, authorization: authHeader },
+          secondCredentials: { cookie: sessionCookieB, authorization: authHeaderB },
+        });
         try {
           await updateScanProgress(scanId, 14, 'Site Discovery', `Crawling ${target.url} within scope and rate limits...`);
           const recon = await reconTarget(target.url, {
@@ -564,7 +575,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           // 9. Local File Inclusion (LFI) & OS Command Injection — injects payloads, staging/dev only.
           if (!isProd) {
             try {
-              const lfiFindings = await LfiCmdAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd);
+              const lfiFindings = await LfiCmdAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd, auditGateway);
               if (lfiFindings.length > 0) {
                 await normalizeAndSaveFindings(scanId, 'LFI_CMD_AUDITOR', lfiFindings);
               }
@@ -576,7 +587,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           // 9b. Active SQL Injection — error-based is a read-only single GET (safe on production);
           //     boolean-based blind runs only off production (handled inside the auditor).
           try {
-            const sqliFindings = await SqliAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd);
+            const sqliFindings = await SqliAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd, auditGateway);
             if (sqliFindings.length > 0) {
               await normalizeAndSaveFindings(scanId, 'SQLI_AUDITOR', sqliFindings);
             }

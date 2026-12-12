@@ -1,4 +1,5 @@
 import { RawToolFinding } from '../tools/security-tool.interface';
+import { HttpGateway } from '../scanner/http-gateway';
 
 /**
  * LfiCmdAuditorService
@@ -24,7 +25,8 @@ export class LfiCmdAuditorService {
     discoveredUrls: string[],
     sessionCookie?: string,
     authHeader?: string,
-    isProd = false
+    isProd = false,
+    gateway?: HttpGateway
   ): Promise<RawToolFinding[]> {
     const findings: RawToolFinding[] = [];
     const testedKeys = new Set<string>();
@@ -35,6 +37,20 @@ export class LfiCmdAuditorService {
     if (sessionCookie) headers['Cookie'] = sessionCookie;
     if (authHeader) headers['Authorization'] = authHeader;
     if (isProd) headers['X-Sential-Security-Scan'] = 'Authorized-Audit-Engine';
+
+    // Route every probe through the safe gateway when provided (scope, rate limit, read-only prod).
+    const fetchText = async (u: string): Promise<string | null> => {
+      if (gateway) {
+        const r = await gateway.tryRequest(u, { method: 'GET', headers });
+        return r ? r.body : null;
+      }
+      try {
+        const res = await fetch(u, { method: 'GET', headers, signal: AbortSignal.timeout(5000) });
+        return await res.text();
+      } catch {
+        return null;
+      }
+    };
 
     // 1. Gather candidate endpoints and parameters
     const candidates: Array<{ url: string; param: string }> = [];
@@ -68,8 +84,8 @@ export class LfiCmdAuditorService {
           const u = new URL(item.url);
           u.searchParams.set(item.param, lfi.payload);
 
-          const res = await fetch(u.toString(), { method: 'GET', headers, signal: AbortSignal.timeout(5000) });
-          const text = await res.text();
+          const text = await fetchText(u.toString());
+          if (text === null) continue;
 
           if (lfi.regex.test(text)) {
             const match = lfi.regex.exec(text);
@@ -99,8 +115,8 @@ export class LfiCmdAuditorService {
           const u = new URL(item.url);
           u.searchParams.set(item.param, cmd.payload);
 
-          const res = await fetch(u.toString(), { method: 'GET', headers, signal: AbortSignal.timeout(5000) });
-          const text = await res.text();
+          const text = await fetchText(u.toString());
+          if (text === null) continue;
 
           // Condition: The raw canary output appears in response, without the 'echo' syntax
           if (text.includes(this.CMD_CANARY) && !text.includes(`echo ${this.CMD_CANARY}`)) {

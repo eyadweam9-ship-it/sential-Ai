@@ -1,4 +1,5 @@
 import { RawToolFinding } from '../tools/security-tool.interface';
+import { HttpGateway } from '../scanner/http-gateway';
 
 /**
  * SentialAI — Active SQL Injection Auditor
@@ -50,7 +51,8 @@ export class SqliAuditorService {
     discoveredUrls: string[] = [],
     sessionCookie?: string,
     authHeader?: string,
-    isProd = false
+    isProd = false,
+    gateway?: HttpGateway
   ): Promise<RawToolFinding[]> {
     const findings: RawToolFinding[] = [];
     const tested = new Set<string>();
@@ -77,7 +79,13 @@ export class SqliAuditorService {
 
     const maxTargets = isProd ? 8 : 20;
 
+    // When a gateway is supplied, every probe goes through it, so scope, rate limits, the
+    // production read-only rule and metadata/private-IP blocking all apply. Otherwise fall back to fetch.
     const get = async (u: string): Promise<{ status: number; body: string } | null> => {
+      if (gateway) {
+        const res = await gateway.tryRequest(u, { method: 'GET', headers });
+        return res ? { status: res.status, body: res.body } : null;
+      }
       try {
         const res = await fetch(u, { method: 'GET', headers, signal: AbortSignal.timeout(6000), redirect: 'manual' });
         return { status: res.status, body: await res.text() };
