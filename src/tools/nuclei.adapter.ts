@@ -51,6 +51,18 @@ export class NucleiAdapter implements SecurityToolAdapter {
     if (input.environment === 'PRODUCTION') {
       args.push('-exclude-tags', 'intrusive,fuzz,dos,brute-force,sqli,xss,rce');
     }
+    // Scan every page the shared crawl reached, not just the home page. Nuclei de-duplicates its own
+    // template runs per URL, so the extra endpoints widen coverage without repeating work.
+    const extra = (input.discoveredUrls || []).filter((u) => /^https?:\/\//i.test(u) && u !== input.targetUrl);
+    if (extra.length) {
+      const capped = [...new Set([input.targetUrl, ...extra])].slice(0, input.environment === 'PRODUCTION' ? 150 : 600);
+      const listPath = path.join(resultsDir, `targets-${input.scanId}.txt`);
+      try {
+        fs.writeFileSync(listPath, capped.join('\n'), 'utf8');
+        args.splice(args.indexOf('-target'), 2, '-list', listPath);
+      } catch { /* fall back to the single -target already in args */ }
+    }
+
     const templates = ToolLocator.nucleiTemplates();
     if (templates) args.push('-templates', templates);
     if (input.sessionCookie) args.push('-header', `Cookie: ${input.sessionCookie}`);

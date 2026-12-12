@@ -6,6 +6,9 @@ import { pathMatchesPattern, evaluateScope } from '../src/services/scope.service
 import { HttpGateway, isPrivateAddress, isMetadataAddress } from '../src/scanner/http-gateway';
 import { NotFoundBaseline, parseForms, parseLinks, parseScriptPaths, parseOpenApi, routeShape, similarity } from '../src/scanner/site-map';
 import { reconTarget } from '../src/scanner/recon';
+import { referencesAnObject } from '../src/scanner/idor-auditor';
+import { normalizeCwe } from '../src/services/correlation.service';
+import { parseOpenApi } from '../src/scanner/site-map';
 
 // Lets the gateway treat a 127.0.0.1 test server as if it were a live production site.
 process.env.SENTIAL_ALLOW_LOCAL_PRODUCTION = 'true';
@@ -92,6 +95,35 @@ test('NotFoundBaseline detects a site that answers everything with 200', async (
     const res = await gw.request('/totally-made-up-path');
     assert.equal(baseline.matches(res), true, 'an invented path must be seen as "not found"');
   } finally { srv.close(); }
+});
+
+test('IDOR picks only object-referencing URLs', () => {
+  assert.equal(referencesAnObject('https://x.test/orders/42'), true);
+  assert.equal(referencesAnObject('https://x.test/invoice?id=7'), true);
+  assert.equal(referencesAnObject('https://x.test/account?user_id=9'), true);
+  assert.equal(referencesAnObject('https://x.test/about'), false);
+  assert.equal(referencesAnObject('https://x.test/search?q=shoes'), false);
+});
+
+test('CWE normalisation drops generic classes', () => {
+  assert.equal(normalizeCwe('CWE-89'), 'CWE-89');
+  assert.equal(normalizeCwe('cwe 79'), 'CWE-79');
+  assert.equal(normalizeCwe('CWE-200'), null);
+  assert.equal(normalizeCwe(null), null);
+  assert.equal(normalizeCwe('n/a'), null);
+});
+
+test('OpenAPI parser turns a spec into concrete endpoints with sample params', () => {
+  const spec = JSON.stringify({
+    openapi: '3.0.0',
+    servers: [{ url: 'https://api.test/v1' }],
+    paths: { '/users/{id}': { get: { parameters: [{ name: 'id', in: 'path', schema: { type: 'integer' } }, { name: 'verbose', in: 'query', schema: { type: 'string' } }] } } },
+  });
+  const ops = parseOpenApi(spec, 'https://api.test/openapi.json');
+  assert.equal(ops.length, 1);
+  assert.equal(ops[0].method, 'GET');
+  assert.ok(ops[0].url.startsWith('https://api.test/v1/users/'));
+  assert.ok('verbose' in ops[0].query);
 });
 
 test('recon crawls a clean site within scope and stays read-only on production', async () => {

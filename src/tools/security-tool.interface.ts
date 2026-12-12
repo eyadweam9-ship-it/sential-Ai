@@ -19,6 +19,13 @@ export interface ToolInput {
   timeoutMs?: number;
   sessionCookie?: string;
   authHeader?: string;
+  /** A second identity (different logged-in user) used only for horizontal access / IDOR checks. */
+  sessionCookieB?: string;
+  authHeaderB?: string;
+  /** Pages, forms, parameters and API endpoints found by the shared crawl, for URL-driven tools. */
+  discoveredUrls?: string[];
+  /** URL or local path of an OpenAPI/Swagger description supplied by the user. */
+  openApiUrl?: string;
 }
 
 export interface RawToolFinding {

@@ -65,6 +65,13 @@ export class ZapAdapter implements SecurityToolAdapter {
       input.authHeader ? `          - name: "Authorization"\n            value: ${JSON.stringify(input.authHeader)}` : '',
     ].filter(Boolean).join('\n');
 
+    // Feed every page the shared crawl found into ZAP's requestor so its passive scanner inspects
+    // them even when ZAP's own spider cannot reach them (single-page-app routes, API endpoints).
+    const extra = (input.discoveredUrls || []).filter((u) => /^https?:\/\//i.test(u)).slice(0, 300);
+    const requestorRequests = extra.length
+      ? '\n' + extra.map((u) => `      - url: ${JSON.stringify(u)}\n        method: "GET"`).join('\n')
+      : ' []';
+
     const activeJob = active
       ? `  - type: activeScan
     parameters:
@@ -89,7 +96,7 @@ export class ZapAdapter implements SecurityToolAdapter {
 jobs:
   - type: requestor
     parameters: {}
-    requests: []
+    requests:${requestorRequests}
   - type: spider
     parameters:
       context: target

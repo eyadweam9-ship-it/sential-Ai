@@ -78,4 +78,15 @@ foreach ($p in @(@{n='semgrep';v='1.189.0'}, @{n='checkov';v='3.4.14'})) {
   if ($LASTEXITCODE -ne 0) { Write-Output "$($p.n): INSTALL FAILED (the scanner will report itself as not installed)."; continue }
   Write-Output "$($p.n): $($p.v) installed"
 }
+# Pre-download the Trivy vulnerability database so offline/air-gapped scans still work. Best effort:
+# if the network is down the scan simply reports the DB as unavailable instead of inventing results.
+$trivyExe = (Get-ChildItem (Join-Path $dest 'trivy') -Recurse -Filter trivy.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+if ($trivyExe) {
+  $trivyCache = Join-Path $PWD 'storage\tool-results\trivy\cache'
+  New-Item -ItemType Directory -Force $trivyCache | Out-Null
+  & $trivyExe image --download-db-only --timeout 30m --cache-dir $trivyCache
+  if ($LASTEXITCODE -eq 0) { Write-Output 'trivy: vulnerability DB downloaded' }
+  else { Write-Output 'trivy: DB download skipped (no network). Re-run this script when online.' }
+}
+
 Write-Output 'Tool setup finished.'

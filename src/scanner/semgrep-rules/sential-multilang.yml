@@ -1,0 +1,146 @@
+rules:
+  # ---------------- Python ----------------
+  - id: sential-py-sql-string-format
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A SQL query is built with string formatting that includes a variable. If that value comes from
+      a request this is SQL injection. Pass parameters to execute() instead of formatting them in.
+    metadata:
+      cwe: "CWE-89"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $CUR.execute("..." % $X, ...)
+          - pattern: $CUR.execute("...".format(...), ...)
+          - pattern: $CUR.execute(f"...{$X}...", ...)
+          - pattern: $CUR.execute("..." + $X, ...)
+
+  - id: sential-py-os-command-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A shell command is run with a variable and shell=True (or via os.system). If the value is
+      attacker-controlled this is command injection. Use a list of arguments and shell=False.
+    metadata:
+      cwe: "CWE-78"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: os.system($X)
+          - pattern: subprocess.$M($X, ..., shell=True, ...)
+          - pattern: subprocess.$M(f"...{$X}...", ...)
+      - pattern-not: os.system("...")
+
+  - id: sential-py-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: >-
+      eval()/exec() runs a string as code. Passing a variable lets an attacker run arbitrary code.
+      Remove it; parse data with ast.literal_eval or json.loads.
+    metadata:
+      cwe: "CWE-95"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: exec($X)
+      - pattern-not: eval("...")
+      - pattern-not: exec("...")
+
+  - id: sential-py-flask-debug
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Flask is run with debug=True. The debugger exposes an interactive console that can execute code
+      on the server. Turn debug off in anything reachable by others.
+    metadata:
+      cwe: "CWE-489"
+      category: security
+    patterns:
+      - pattern: $APP.run(..., debug=True, ...)
+
+  # ---------------- PHP ----------------
+  - id: sential-php-sql-concatenation
+    languages: [php]
+    severity: ERROR
+    message: >-
+      A SQL query is built by concatenating a variable. If it comes from the request this is SQL
+      injection. Use prepared statements with bound parameters (PDO/mysqli).
+    metadata:
+      cwe: "CWE-89"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: mysqli_query($C, $Q)
+          - pattern: $M->query($Q)
+      - metavariable-pattern:
+          metavariable: $Q
+          patterns:
+            - pattern-either:
+                - pattern: "\"...\" . $X . \"...\""
+                - pattern: "\"...$X...\""
+
+  - id: sential-php-command-exec
+    languages: [php]
+    severity: ERROR
+    message: >-
+      A shell command is run with a variable (system/exec/shell_exec/passthru). If it is
+      attacker-controlled this is command injection. Avoid shells; use escapeshellarg at minimum.
+    metadata:
+      cwe: "CWE-78"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: system($X)
+          - pattern: exec($X)
+          - pattern: shell_exec($X)
+          - pattern: passthru($X)
+      - pattern-not: system("...")
+      - pattern-not: exec("...")
+
+  - id: sential-php-file-inclusion
+    languages: [php]
+    severity: ERROR
+    message: >-
+      A file is included from request input. This allows local/remote file inclusion. Map the input
+      to a fixed allow-list of files instead of using it in the path.
+    metadata:
+      cwe: "CWE-98"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: include($_GET[...]);
+          - pattern: include($_POST[...]);
+          - pattern: require($_GET[...]);
+          - pattern: require($_REQUEST[...]);
+
+  # ---------------- Java ----------------
+  - id: sential-java-runtime-exec
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Runtime.exec() is called with a concatenated string. If the value is attacker-controlled this
+      is command injection. Use ProcessBuilder with a separate argument list and validate inputs.
+    metadata:
+      cwe: "CWE-78"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $RT.exec($A + $B)
+          - pattern: Runtime.getRuntime().exec($A + $B)
+
+  - id: sential-java-sql-concatenation
+    languages: [java]
+    severity: ERROR
+    message: >-
+      A SQL statement is built by concatenating a variable. If it comes from the request this is SQL
+      injection. Use a PreparedStatement with bound parameters.
+    metadata:
+      cwe: "CWE-89"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $ST.executeQuery($A + $B)
+          - pattern: $ST.execute($A + $B)
+          - pattern: $ST.executeUpdate($A + $B)

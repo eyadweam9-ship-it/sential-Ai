@@ -30,6 +30,9 @@ import { SecurityIntentCompilerService } from './security-intent-compiler.servic
 import { ContinuousMonitoringService } from './continuous-monitoring.service';
 import { OmnichannelAlertService } from './omnichannel-alerts.service';
 import { reconTarget, ReconResult } from '../scanner/recon';
+import { auditIdor } from '../scanner/idor-auditor';
+import { correlateFindings } from './correlation.service';
+import { diffAgainstPreviousScan } from './scan-diff.service';
 
 export const activeScanState = new Map<number, { activeTool: string; activeMessage: string; progress: number }>();
 
@@ -192,6 +195,9 @@ export async function orchestrateScan(scanId: number): Promise<void> {
     let parsedScope = { includedPaths: ['/*'], excludedPaths: [] as string[] };
     let sessionCookie: string | undefined;
     let authHeader: string | undefined;
+    let sessionCookieB: string | undefined;
+    let authHeaderB: string | undefined;
+    let openApiUrl: string | undefined;
     let scanIntents: any[] = [];
     let scanCoverage: ReconResult['coverage'] | null = null;
 
@@ -202,6 +208,9 @@ export async function orchestrateScan(scanId: number): Promise<void> {
         if (s.excludedPaths) parsedScope.excludedPaths = Array.isArray(s.excludedPaths) ? s.excludedPaths : [s.excludedPaths];
         if (s.sessionCookie) sessionCookie = String(s.sessionCookie).trim();
         if (s.authHeader) authHeader = String(s.authHeader).trim();
+        if (s.sessionCookieB) sessionCookieB = String(s.sessionCookieB).trim();
+        if (s.authHeaderB) authHeaderB = String(s.authHeaderB).trim();
+        if (s.openApiUrl) openApiUrl = String(s.openApiUrl).trim();
         if (Array.isArray(s.intents)) scanIntents = s.intents;
       }
     } catch {}
@@ -257,6 +266,10 @@ export async function orchestrateScan(scanId: number): Promise<void> {
       timeoutMs: 60_000,
       sessionCookie,
       authHeader,
+      sessionCookieB,
+      authHeaderB,
+      openApiUrl,
+      discoveredUrls: [],
     };
 
     // Helper to execute an individual security tool and record its execution & findings
@@ -413,10 +426,15 @@ export async function orchestrateScan(scanId: number): Promise<void> {
             scope: parsedScope,
             sessionCookie,
             authHeader,
+            // A user-supplied API description seeds the crawl so every documented endpoint is reached.
+            seeds: openApiUrl ? [{ url: openApiUrl, source: 'API description' }] : undefined,
           });
           discoveredUrls = recon.urls;
           discoveredHtml = recon.htmlContents;
           scanCoverage = recon.coverage;
+          // Hand the discovered map to the URL-driven real tools (Nuclei, ZAP) so they scan every
+          // page we found, not just the home page.
+          toolInput.discoveredUrls = recon.urls;
           console.log(`[ScanOrchestrator] Discovery: ${recon.coverage.pagesVisited} pages, ${recon.coverage.inputsFound} inputs, ${recon.coverage.apisFound} APIs, ${recon.coverage.requestsSent} requests sent.`);
         } catch (reconErr) {
           console.warn('[ScanOrchestrator] Site discovery notice:', (reconErr as Error).message);
@@ -436,6 +454,26 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           }
         } catch (accessErr) {
           console.warn('[ScanOrchestrator] Access control audit notice:', (accessErr as Error).message);
+        }
+
+        // Horizontal access / IDOR: compare what a second logged-in user can read. Read-only (GET),
+        // so it is safe on production. Runs only when a second session was supplied.
+        if ((sessionCookieB || authHeaderB) && discoveredUrls.length) {
+          try {
+            await updateScanProgress(scanId, 18, 'Access Control Auditor', 'Comparing object access between two logged-in users (IDOR)...');
+            const idor = await auditIdor(target.url, discoveredUrls, {
+              environment: (target.environment || 'PRODUCTION').toUpperCase() as any,
+              scope: parsedScope,
+              credentials: { cookie: sessionCookie, authorization: authHeader },
+              secondCredentials: { cookie: sessionCookieB, authorization: authHeaderB },
+            });
+            if (idor.findings.length > 0) {
+              console.log(`[ScanOrchestrator] IDOR auditor flagged ${idor.findings.length} resources after checking ${idor.checked}.`);
+              await normalizeAndSaveFindings(scanId, 'IDOR_AUDITOR', idor.findings);
+            }
+          } catch (idorErr) {
+            console.warn('[ScanOrchestrator] IDOR audit notice:', (idorErr as Error).message);
+          }
         }
 
         // Modern Protocol & Advanced Attack Surface Auditor (GraphQL, JWT, SSRF, Prototype Pollution, IDOR)
@@ -617,6 +655,27 @@ export async function orchestrateScan(scanId: number): Promise<void> {
       data: { status: 'ANALYZING' },
     });
     await deduplicateScanFindings(scanId);
+
+    // Correlate code-level (SAST) findings with live (DAST) findings of the same weakness class:
+    // a flaw proven in both places is confirmed, not guessed.
+    let correlation = { correlatedPairs: 0, confirmedByCode: 0 };
+    try {
+      correlation = await correlateFindings(scanId);
+      if (correlation.correlatedPairs > 0) {
+        console.log(`[ScanOrchestrator] Correlation linked ${correlation.correlatedPairs} SAST/DAST pairs, confirmed ${correlation.confirmedByCode} live findings by code.`);
+      }
+    } catch (corrErr) {
+      console.warn('[ScanOrchestrator] Correlation notice:', (corrErr as Error).message);
+    }
+
+    // Compare against the previous scan of this target: what is new, fixed, still open.
+    let scanDiff: Awaited<ReturnType<typeof diffAgainstPreviousScan>> | null = null;
+    try {
+      scanDiff = await diffAgainstPreviousScan(scanId);
+    } catch (diffErr) {
+      console.warn('[ScanOrchestrator] Scan diff notice:', (diffErr as Error).message);
+    }
+
     await sleep(1200);
 
     // 8. Live Token Verification & Threat Intelligence
@@ -700,6 +759,8 @@ export async function orchestrateScan(scanId: number): Promise<void> {
     const coverageSummary = {
       tools: allTasks.map(t => ({ tool: t.toolName, status: t.status, note: t.errorMessage || undefined })),
       discovery: scanCoverage,
+      correlation,
+      diff: scanDiff,
       completedAt: new Date().toISOString(),
     };
 
