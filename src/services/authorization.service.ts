@@ -24,6 +24,9 @@ export function isPrivateOrRestrictedIp(ip: string): boolean {
   return false;
 }
 
+// How long a one-time ownership proof keeps a domain authorized before re-verification is required.
+export const AUTHORIZATION_TTL_DAYS = 30;
+
 export function extractHostname(urlStr: string): string {
   try {
     const u = new URL(urlStr.startsWith('http') ? urlStr : `https://${urlStr}`);
@@ -714,28 +717,19 @@ export async function checkAuthorizationGate(targetUrl: string, environment: str
 
   const hostname = extractHostname(targetUrl);
 
-  // Check if ANY target record for this domain has approved or verified authorization
-  let target = await prisma.target.findFirst({
-    where: {
-      url: { contains: hostname },
-      isAuthorized: true,
-      OR: [
-        { authorizationStatus: 'APPROVED' },
-        { authorizationStatus: 'VERIFIED' }
-      ]
-    },
+  // Match the EXACT host, not a substring. `contains` would let "douri.online.evil.com" ride on an
+  // approval for "douri.online", and let any path or subdomain inherit it — an authorization bypass.
+  // We pull candidate rows cheaply by substring, then keep only those whose real host equals ours.
+  const rows = await prisma.target.findMany({
+    where: { url: { contains: hostname } },
     orderBy: { id: 'desc' },
     include: { authorizations: { orderBy: { id: 'desc' } } },
   });
+  const sameHost = rows.filter((t) => extractHostname(t.url) === hostname);
 
-  // If no approved target found, get the latest target record for this domain
-  if (!target) {
-    target = await prisma.target.findFirst({
-      where: { url: { contains: hostname } },
-      orderBy: { id: 'desc' },
-      include: { authorizations: { orderBy: { id: 'desc' } } },
-    });
-  }
+  const target =
+    sameHost.find((t) => t.isAuthorized && (t.authorizationStatus === 'VERIFIED' || t.authorizationStatus === 'APPROVED')) ||
+    sameHost[0];
 
   if (!target) {
     return {
@@ -754,6 +748,19 @@ export async function checkAuthorizationGate(targetUrl: string, environment: str
       status: target.authorizationStatus || 'PENDING',
       error: `Assessment blocked by Authorization Gate: Target "${hostname}" authorization status is ${target.authorizationStatus || 'PENDING'}. Proof of ownership (DNS, File) or Administrator approval of a Written Authorization Letter is required before launching scans.`,
     };
+  }
+
+  // Authorization expires: a one-time proof cannot license scanning a domain forever. After the TTL
+  // the owner must re-verify, which is how real engagement authorizations work.
+  if (target.authorizedAt) {
+    const ageDays = (Date.now() - new Date(target.authorizedAt).getTime()) / (1000 * 60 * 60 * 24);
+    if (ageDays > AUTHORIZATION_TTL_DAYS) {
+      return {
+        allowed: false,
+        status: 'EXPIRED',
+        error: `Assessment blocked by Authorization Gate: authorization for "${hostname}" expired ${Math.floor(ageDays - AUTHORIZATION_TTL_DAYS)} day(s) ago (valid for ${AUTHORIZATION_TTL_DAYS} days). Re-verify ownership before scanning again.`,
+      };
+    }
   }
 
   return {

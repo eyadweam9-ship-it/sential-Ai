@@ -709,18 +709,23 @@ async function getOrCreateTarget(options: {
   const isDevTarget = options.targetType === 'FILE_ZIP' || normalizedEnv === 'DEVELOPMENT';
   const targetIdentifier = isDevTarget ? (options.filePath || options.name || 'uploaded_project.zip') : (options.url || 'https://app.northstar.io');
 
-  // Check if this domain already has an authorized target within this user's project
+  // Check if this EXACT host already has an authorized target within this user's project.
+  // Exact-host match (not substring) so "douri.online.evil.com" cannot inherit "douri.online"'s approval.
   const hostname = extractHostname(options.url || '');
-  const existingDomainApproval = hostname ? await prisma.target.findFirst({
+  const approvalRows = hostname ? await prisma.target.findMany({
     where: {
       projectId: project.id,
       url: { contains: hostname },
       isAuthorized: true,
       OR: [{ authorizationStatus: 'APPROVED' }, { authorizationStatus: 'VERIFIED' }]
     }
-  }) : null;
+  }) : [];
+  const existingDomainApproval = approvalRows.find((t) => extractHostname(t.url) === hostname) || null;
 
-  const targetIsAuthorized = isDevTarget || Boolean(existingDomainApproval) || options.isAuthorized;
+  // Authorization comes from a real prior approval or the gate decision — never assumed. `options.isAuthorized`
+  // now carries the gate's actual verdict (previously it was hardcoded true at the call site, which silently
+  // stamped every target APPROVED).
+  const targetIsAuthorized = isDevTarget || Boolean(existingDomainApproval) || Boolean(options.isAuthorized);
   const targetAuthStatus = isDevTarget ? 'APPROVED' : (existingDomainApproval ? existingDomainApproval.authorizationStatus : (targetIsAuthorized ? 'APPROVED' : 'PENDING'));
 
   let target = await prisma.target.findFirst({
@@ -842,6 +847,9 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
     let targetType = 'URL';
     let targetLocation = '';
     let validationResult: any = null;
+    // Authorization decision, carried to target creation so the stored record never claims an
+    // authorization the gate did not actually grant. Dev (local SAST) is sandboxed and always allowed.
+    let gateAllowed = isDevelopment;
 
     if (isDevelopment) {
       if (url && !filePath && !fileName && !optionalFilePath && !optionalFileName) {
@@ -899,6 +907,7 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
         });
         return;
       }
+      gateAllowed = true;
     }
 
     // 3. Optional Source Code & Scan Profile Determination
@@ -939,7 +948,7 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
       targetType,
       filePath: isDevelopment ? targetLocation : (attachedCodePath || undefined),
       scope: JSON.stringify(scopeObj),
-      isAuthorized: true,
+      isAuthorized: gateAllowed,
       userId: currentUserId,
       projectId: currentProjectId,
     });
