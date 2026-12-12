@@ -36,18 +36,26 @@ export async function analyzeFindingWithAI(
   const location = primaryEvidence?.filePath || primaryEvidence?.url || 'Application Endpoint';
   const lineInfo = primaryEvidence?.lineStart ? ` at line ${primaryEvidence.lineStart}` : '';
 
-  // Deterministic, non-hallucinatory AI expert analysis anchored strictly in tool evidence
+  // Deterministic, non-hallucinatory AI expert analysis anchored strictly in tool evidence.
+  // The wording follows the finding's confidence: a confirmed issue is stated plainly, while an
+  // unconfirmed one is clearly marked as needing manual verification rather than asserted as fact.
+  const isConfirmed = String(finding.confidence).toUpperCase() === 'CONFIRMED' || String(finding.verificationStatus).toUpperCase() === 'VERIFIED';
+  const confidenceVerb = isConfirmed ? 'confirmed' : 'flagged (needs manual verification)';
+  const consequence =
+    finding.category === 'SQL_INJECTION' ? 'read or modify database records' :
+    finding.category === 'HARDCODED_SECRET' ? 'reuse the exposed credential to reach backend services' :
+    finding.category === 'COMMAND_INJECTION' ? 'run operating-system commands on the host' :
+    finding.category === 'CLICKJACKING' ? 'trick a user into unintended actions via UI framing' :
+    finding.category === 'VULNERABLE_DEPENDENCY' || finding.category === 'DEPENDENCY_VULNERABILITY' ? 'exploit a known CVE in this dependency version' :
+    finding.category === 'ACCESS_CONTROL' ? "access another user's data or functions" :
+    'weaken the application\'s security';
+
   const analysis: StructuredFindingAIAnalysis = {
-    summary: `SentinelAI verified a ${finding.severity.toLowerCase()} severity issue (${finding.title}) reported by ${finding.toolName} affecting ${location}${lineInfo}.`,
+    summary: `${isConfirmed ? 'Confirmed' : 'Potential'} ${finding.severity.toLowerCase()}-severity issue (${finding.title}) reported by ${finding.toolName} affecting ${location}${lineInfo}.`,
     technicalDetails: `The tool identified rule match "${finding.sourceRuleId || finding.category}" within ${location}. ${primaryEvidence?.evidenceSummary || ''}`,
-    impact: `If exploited by an attacker with access to this endpoint, this vulnerability could compromise ${
-      finding.category === 'SQL_INJECTION' ? 'database confidentiality and integrity' :
-      finding.category === 'HARDCODED_SECRET' ? 'sensitive cloud credentials and API resources' :
-      finding.category === 'COMMAND_INJECTION' ? 'underlying host operating system processes' :
-      finding.category === 'CLICKJACKING' ? 'user session actions via UI redress framing' :
-      finding.category === 'DEPENDENCY_VULNERABILITY' ? 'application stability and third-party supply-chain security' :
-      'application security baseline'
-    }. Assumes default configuration without external Web Application Firewall (WAF) mitigation.`,
+    impact: isConfirmed
+      ? `An attacker able to reach this endpoint could ${consequence}. Severity reflects the confirmed evidence below.`
+      : `If this is real, an attacker could ${consequence}. It is reported as a lead that a reviewer should verify against the evidence below before it is treated as confirmed — it is not assumed to be exploitable.`,
     evidenceExplanation: `Original scanner verification: "${primaryEvidence?.evidenceSummary || 'Diagnostic probe confirmed condition.'}". ${primaryEvidence?.rawSnippet ? `Observed snippet: "${primaryEvidence.rawSnippet}".` : ''}`,
     severityRationale: `Classified as ${finding.severity} because ${
       finding.severity === 'CRITICAL' ? 'it presents an immediate pathway for arbitrary code execution, privilege elevation, or direct credential exposure.' :

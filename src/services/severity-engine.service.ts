@@ -90,7 +90,35 @@ export function calculateCvss31Base(params: {
  * 4. CVSS 3.1 Calculation: Computes deterministic CVSS score from first principles.
  * 5. Contextual Exemptions: Adjusts for placeholders, templates, vendor packages, and install scripts.
  */
+const SEVERITY_ORDER: FindingSeverityLevel[] = ['INFORMATIONAL', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+
+/**
+ * Keeps severity honest: an unconfirmed detection is never shown as CRITICAL/HIGH. A pattern match
+ * that still needs a human to verify it (confidence POTENTIAL / status NEEDS_REVIEW) is capped at
+ * MEDIUM, and an informational note is capped at LOW. Only evidence-backed CONFIRMED findings keep a
+ * CRITICAL or HIGH rating. This is what stops the report from screaming "CRITICAL" over a "maybe".
+ */
+function capSeverityByConfidence(e: SeverityEngineEvaluation): SeverityEngineEvaluation {
+  if (e.isFalsePositive) return e;
+  let maxSeverity: FindingSeverityLevel = 'CRITICAL';
+  if (e.confidence === 'INFORMATIONAL') maxSeverity = 'LOW';
+  else if (e.confidence === 'POTENTIAL' || e.confidence === 'NEEDS_REVIEW' || e.workflowStatus === 'NEEDS_REVIEW') maxSeverity = 'MEDIUM';
+
+  if (SEVERITY_ORDER.indexOf(e.severity) > SEVERITY_ORDER.indexOf(maxSeverity)) {
+    return {
+      ...e,
+      severity: maxSeverity,
+      rationale: `${e.rationale} [Severity capped at ${maxSeverity}: this is an unconfirmed detection awaiting manual verification, so it is not rated as a confirmed ${e.severity}.]`,
+    };
+  }
+  return e;
+}
+
 export function evaluateFindingRisk(finding: RawToolFinding): SeverityEngineEvaluation {
+  return capSeverityByConfidence(evaluateFindingRiskRaw(finding));
+}
+
+function evaluateFindingRiskRaw(finding: RawToolFinding): SeverityEngineEvaluation {
   const cwe = (finding.cwe || '').toUpperCase();
   const category = (finding.category || '').toUpperCase();
   const title = (finding.title || '').toLowerCase();
