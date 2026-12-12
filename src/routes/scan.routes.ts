@@ -1178,55 +1178,8 @@ async function buildLiveCodeStream(scan: any, findings: any[]): Promise<LiveCode
     }
   }
 
-  // 3. Fallback live probes for URL crawling & dynamic security inspection
-  if (snippets.length < 5) {
-    const host = scan.target?.url ? scan.target.url.replace(/^https?:\/\//, '').replace(/\/.*$/, '') : 'app.northstar.io';
-    const fallbackProbes: LiveCodeSnippet[] = [
-      {
-        filename: `${host}/api/v2/auth/login`,
-        engineTag: 'OWASP ZAP Dynamic Probe &middot; Active',
-        lineCount: 'HTTP/1.1 Live Traffic',
-        lines: [
-          { ln: 1, code: 'POST /api/v2/auth/login HTTP/1.1' },
-          { ln: 2, code: `Host: ${host}` },
-          { ln: 3, code: 'Content-Type: application/json' },
-          { ln: 4, code: '{"username": "admin\' OR \'1\'=\'1", "password": "..."}', active: true, vuln: 'CWE-89: SQL Injection Probe' },
-          { ln: 5, code: 'HTTP/1.1 200 OK &middot; Latency 24ms &middot; Analyzing response AST...' }
-        ]
-      },
-      {
-        filename: `${host}/robots.txt`,
-        engineTag: 'Attack Surface Auto-Discovery &middot; Active',
-        lineCount: 'Lines 1 - 6',
-        lines: [
-          { ln: 1, code: 'User-agent: *', comment: true },
-          { ln: 2, code: 'Disallow: /admin/', active: true, vuln: 'CWE-200: Disclosed Admin Endpoint' },
-          { ln: 3, code: 'Disallow: /api/internal/', active: true },
-          { ln: 4, code: 'Disallow: /config/database.yml', active: true, vuln: 'CWE-552: Filesystem Disclosure' },
-          { ln: 5, code: 'Sitemap: /sitemap.xml' }
-        ]
-      },
-      {
-        filename: `${host}/assets/app.js`,
-        engineTag: 'Client-Side Script De-bundler &middot; Active',
-        lineCount: 'Lines 45 - 58',
-        lines: [
-          { ln: 45, code: 'function renderUserDashboard(userData) {', comment: false },
-          { ln: 46, code: '    const container = document.getElementById("profile-root");', comment: false },
-          { ln: 47, code: '    container.innerHTML = "<h3>" + userData.name + "</h3>";', active: true, vuln: 'CWE-79: DOM-based XSS Sink' },
-          { ln: 48, code: '    eval(userData.callback);', active: true, vuln: 'CWE-95: Dangerous Code Eval' },
-          { ln: 49, code: '}', comment: false }
-        ]
-      }
-    ];
-
-    for (const fb of fallbackProbes) {
-      if (!addedFiles.has(fb.filename)) {
-        snippets.push(fb);
-      }
-    }
-  }
-
+  // The live-code panel shows only real evidence from this scan. When there is none yet (early in a
+  // scan, or a URL target with nothing extracted), it stays empty rather than showing invented code.
   return snippets;
 }
 

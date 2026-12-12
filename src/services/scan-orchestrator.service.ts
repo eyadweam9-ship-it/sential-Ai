@@ -29,6 +29,7 @@ import { CloudLeakAuditorService } from './cloud-leak-auditor.service';
 import { SecurityIntentCompilerService } from './security-intent-compiler.service';
 import { ContinuousMonitoringService } from './continuous-monitoring.service';
 import { OmnichannelAlertService } from './omnichannel-alerts.service';
+import { reconTarget, ReconResult } from '../scanner/recon';
 
 export const activeScanState = new Map<number, { activeTool: string; activeMessage: string; progress: number }>();
 
@@ -191,6 +192,8 @@ export async function orchestrateScan(scanId: number): Promise<void> {
     let parsedScope = { includedPaths: ['/*'], excludedPaths: [] as string[] };
     let sessionCookie: string | undefined;
     let authHeader: string | undefined;
+    let scanIntents: any[] = [];
+    let scanCoverage: ReconResult['coverage'] | null = null;
 
     try {
       if (target.scope) {
@@ -199,6 +202,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
         if (s.excludedPaths) parsedScope.excludedPaths = Array.isArray(s.excludedPaths) ? s.excludedPaths : [s.excludedPaths];
         if (s.sessionCookie) sessionCookie = String(s.sessionCookie).trim();
         if (s.authHeader) authHeader = String(s.authHeader).trim();
+        if (Array.isArray(s.intents)) scanIntents = s.intents;
       }
     } catch {}
 
@@ -284,13 +288,23 @@ export async function orchestrateScan(scanId: number): Promise<void> {
             toolVersion: adapter.version,
             exitCode: result.exitCode,
             resultPath: result.resultPath || null,
-            errorSummary: result.errorSummary || null,
+            errorSummary: result.errorSummary || result.skippedReason || null,
             durationMs: result.durationMs,
           },
         });
 
         if (result.findings && result.findings.length > 0) {
           await normalizeAndSaveFindings(scanId, adapter.name, result.findings);
+        }
+
+        // A tool that reported why it could not run (not installed, nothing to scan) is SKIPPED,
+        // never COMPLETED. The report must not claim a check ran when it did not.
+        if (result.skippedReason) {
+          await prisma.scanTask.update({
+            where: { id: task.id },
+            data: { status: 'SKIPPED', errorMessage: result.skippedReason, finishedAt },
+          });
+          return false;
         }
 
         if (result.success) {
@@ -388,6 +402,26 @@ export async function orchestrateScan(scanId: number): Promise<void> {
     } else {
       // DAST / HYBRID PIPELINE (STAGING / PRODUCTION URL SCAN):
       if (isUrl && target.url) {
+        // Shared crawl: every auditor now works from the real pages, forms and parameters we
+        // discover through the safe gateway, instead of only hitting the home page.
+        let discoveredUrls: string[] = [];
+        let discoveredHtml: string[] = [];
+        try {
+          await updateScanProgress(scanId, 14, 'Site Discovery', `Crawling ${target.url} within scope and rate limits...`);
+          const recon = await reconTarget(target.url, {
+            environment: (target.environment || 'PRODUCTION').toUpperCase() as any,
+            scope: parsedScope,
+            sessionCookie,
+            authHeader,
+          });
+          discoveredUrls = recon.urls;
+          discoveredHtml = recon.htmlContents;
+          scanCoverage = recon.coverage;
+          console.log(`[ScanOrchestrator] Discovery: ${recon.coverage.pagesVisited} pages, ${recon.coverage.inputsFound} inputs, ${recon.coverage.apisFound} APIs, ${recon.coverage.requestsSent} requests sent.`);
+        } catch (reconErr) {
+          console.warn('[ScanOrchestrator] Site discovery notice:', (reconErr as Error).message);
+        }
+
         try {
           await updateScanProgress(
             scanId,
@@ -446,21 +480,24 @@ export async function orchestrateScan(scanId: number): Promise<void> {
             await normalizeAndSaveFindings(scanId, 'IDOR_AUDITOR', idorFindings);
           }
 
-          // 6. Active Form & Parameter XSS Fuzzer
-          try {
-            const formFindings = await FormFuzzerService.auditFormsAndParams(
-              target.url,
-              [],
-              [],
-              sessionCookie,
-              authHeader,
-              isProd
-            );
-            if (formFindings.length > 0) {
-              await normalizeAndSaveFindings(scanId, 'FORM_XSS_FUZZER', formFindings);
+          // 6. Active Form & Parameter XSS Fuzzer — only off production, since it submits forms and
+          //    injects payloads. On live sites this is left to Nuclei/ZAP passive checks.
+          if (!isProd) {
+            try {
+              const formFindings = await FormFuzzerService.auditFormsAndParams(
+                target.url,
+                discoveredUrls,
+                discoveredHtml,
+                sessionCookie,
+                authHeader,
+                isProd
+              );
+              if (formFindings.length > 0) {
+                await normalizeAndSaveFindings(scanId, 'FORM_XSS_FUZZER', formFindings);
+              }
+            } catch (formErr) {
+              console.warn('[ScanOrchestrator] Form fuzzer notice:', (formErr as Error).message);
             }
-          } catch (formErr) {
-            console.warn('[ScanOrchestrator] Form fuzzer notice:', (formErr as Error).message);
           }
 
           // 7. Direct SSL/TLS Raw Socket & Cipher Handshake
@@ -473,24 +510,28 @@ export async function orchestrateScan(scanId: number): Promise<void> {
             console.warn('[ScanOrchestrator] SSL cipher auditor notice:', (sslErr as Error).message);
           }
 
-          // 8. Server-Side Template Injection (SSTI)
-          try {
-            const sstiFindings = await SstiAuditorService.auditEndpoint(target.url, [], sessionCookie, authHeader, isProd);
-            if (sstiFindings.length > 0) {
-              await normalizeAndSaveFindings(scanId, 'SSTI_AUDITOR', sstiFindings);
+          // 8. Server-Side Template Injection (SSTI) — injects payloads, so staging/dev only.
+          if (!isProd) {
+            try {
+              const sstiFindings = await SstiAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd);
+              if (sstiFindings.length > 0) {
+                await normalizeAndSaveFindings(scanId, 'SSTI_AUDITOR', sstiFindings);
+              }
+            } catch (sstiErr) {
+              console.warn('[ScanOrchestrator] SSTI auditor notice:', (sstiErr as Error).message);
             }
-          } catch (sstiErr) {
-            console.warn('[ScanOrchestrator] SSTI auditor notice:', (sstiErr as Error).message);
           }
 
-          // 9. Local File Inclusion (LFI) & OS Command Injection
-          try {
-            const lfiFindings = await LfiCmdAuditorService.auditEndpoint(target.url, [], sessionCookie, authHeader, isProd);
-            if (lfiFindings.length > 0) {
-              await normalizeAndSaveFindings(scanId, 'LFI_CMD_AUDITOR', lfiFindings);
+          // 9. Local File Inclusion (LFI) & OS Command Injection — injects payloads, staging/dev only.
+          if (!isProd) {
+            try {
+              const lfiFindings = await LfiCmdAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd);
+              if (lfiFindings.length > 0) {
+                await normalizeAndSaveFindings(scanId, 'LFI_CMD_AUDITOR', lfiFindings);
+              }
+            } catch (lfiErr) {
+              console.warn('[ScanOrchestrator] LFI/CMD auditor notice:', (lfiErr as Error).message);
             }
-          } catch (lfiErr) {
-            console.warn('[ScanOrchestrator] LFI/CMD auditor notice:', (lfiErr as Error).message);
           }
 
           // 10. Cloud Storage Bucket Reconnaissance
@@ -503,15 +544,18 @@ export async function orchestrateScan(scanId: number): Promise<void> {
             console.warn('[ScanOrchestrator] Cloud leak auditor notice:', (cloudErr as Error).message);
           }
 
-          // 11. Security Intent & Business Logic Compiler Probes
-          try {
-            const defaultIntents = SecurityIntentCompilerService.parseNaturalLanguageIntent('user data isolation, role escalation, negative price checkout', target.url);
-            const intentReport = await SecurityIntentCompilerService.executeIntentAudit(target.url, defaultIntents);
-            if (intentReport.findings.length > 0) {
-              await normalizeAndSaveFindings(scanId, 'INTENT_COMPILER', intentReport.findings);
+          // 11. Security Intent & Business Logic probes — these POST to guessed endpoints and treat any
+          //     2xx as a violation, which produced false positives. Off production, and never auto-run
+          //     with made-up default intents; it now runs only from an explicit per-scan intent list.
+          if (!isProd && Array.isArray(scanIntents) && scanIntents.length > 0) {
+            try {
+              const intentReport = await SecurityIntentCompilerService.executeIntentAudit(target.url, scanIntents);
+              if (intentReport.findings.length > 0) {
+                await normalizeAndSaveFindings(scanId, 'INTENT_COMPILER', intentReport.findings);
+              }
+            } catch (intentErr) {
+              console.warn('[ScanOrchestrator] Intent compiler notice:', (intentErr as Error).message);
             }
-          } catch (intentErr) {
-            console.warn('[ScanOrchestrator] Intent compiler notice:', (intentErr as Error).message);
           }
         } catch (modernErr) {
           console.warn('[ScanOrchestrator] Modern threat auditor notice:', (modernErr as Error).message);
@@ -652,6 +696,13 @@ export async function orchestrateScan(scanId: number): Promise<void> {
       finalStatus = 'PARTIAL';
     }
 
+    // Honest coverage statement: which tools ran, which were skipped and why, and what the crawl reached.
+    const coverageSummary = {
+      tools: allTasks.map(t => ({ tool: t.toolName, status: t.status, note: t.errorMessage || undefined })),
+      discovery: scanCoverage,
+      completedAt: new Date().toISOString(),
+    };
+
     await prisma.scan.update({
       where: { id: scanId },
       data: {
@@ -659,6 +710,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
         progress: 100,
         finishedAt: new Date(),
         endedAt: new Date(),
+        summaryJson: JSON.stringify({ coverage: coverageSummary }),
       },
     });
 

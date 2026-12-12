@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'http';
+import { AddressInfo } from 'net';
+import { pathMatchesPattern, evaluateScope } from '../src/services/scope.service';
+import { HttpGateway, isPrivateAddress, isMetadataAddress } from '../src/scanner/http-gateway';
+import { NotFoundBaseline, parseForms, parseLinks, parseScriptPaths, parseOpenApi, routeShape, similarity } from '../src/scanner/site-map';
+import { reconTarget } from '../src/scanner/recon';
+
+// Lets the gateway treat a 127.0.0.1 test server as if it were a live production site.
+process.env.SENTIAL_ALLOW_LOCAL_PRODUCTION = 'true';
+
+function startServer(handler: http.RequestListener): Promise<{ url: string; close: () => void; hits: string[] }> {
+  const hits: string[] = [];
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => { hits.push(`${req.method} ${req.url}`); handler(req, res); });
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as AddressInfo;
+      resolve({ url: `http://127.0.0.1:${port}/`, close: () => server.close(), hits });
+    });
+  });
+}
+
+test('scope wildcards match the crawler exclusion patterns', () => {
+  assert.equal(pathMatchesPattern('/delete/5', '/delete*'), true);
+  assert.equal(pathMatchesPattern('/account/checkout', '*/checkout*'), true);
+  assert.equal(pathMatchesPattern('/api/v1/users', '/api/*'), true);
+  assert.equal(pathMatchesPattern('/api', '/api/*'), true);
+  assert.equal(pathMatchesPattern('/products', '/delete*'), false);
+});
+
+test('exclusion overrides inclusion', () => {
+  const scope = { includedPaths: ['/*'], excludedPaths: ['/pay*', '/delete*'] };
+  assert.equal(evaluateScope('/pay/now', scope).allowed, false);
+  assert.equal(evaluateScope('/products/1', scope).allowed, true);
+});
+
+test('private and metadata addresses are recognised', () => {
+  assert.equal(isMetadataAddress('169.254.169.254'), true);
+  assert.equal(isPrivateAddress('10.0.0.5'), true);
+  assert.equal(isPrivateAddress('192.168.1.1'), true);
+  assert.equal(isPrivateAddress('8.8.8.8'), false);
+});
+
+test('gateway refuses out-of-scope hosts, writes on production, and dangerous paths', () => {
+  const gw = new HttpGateway({ baseUrl: 'https://shop.example/', environment: 'PRODUCTION' });
+  assert.ok(gw.check(new URL('https://evil.example/'), 'GET'), 'other host refused');
+  assert.equal(gw.check(new URL('https://shop.example/products'), 'GET'), null, 'in-scope GET allowed');
+  assert.ok(gw.check(new URL('https://shop.example/products'), 'POST'), 'POST refused on production');
+  assert.ok(gw.check(new URL('https://shop.example/account/logout'), 'GET'), 'logout refused');
+  assert.ok(gw.check(new URL('https://shop.example/orders/delete?id=1'), 'GET'), 'delete refused on production');
+});
+
+test('gateway allows safe writes off production', () => {
+  const gw = new HttpGateway({ baseUrl: 'https://shop.example/', environment: 'STAGING' });
+  assert.equal(gw.check(new URL('https://shop.example/api/items'), 'POST'), null, 'POST allowed on staging');
+});
+
+test('site-map parsers read forms, links, script paths and OpenAPI', () => {
+  const forms = parseForms('<form action="/search" method="get"><input name="q"><input type="password" name="pw"></form>', 'https://x.test/');
+  assert.equal(forms.length, 1);
+  assert.equal(forms[0].hasPassword, true);
+  assert.ok('q' in forms[0].fields);
+
+  const links = parseLinks('<a href="/a">a</a><a href="https://other.test/b">b</a><script src="/app.js"></script>', 'https://x.test/');
+  assert.ok(links.some((l) => l.endsWith('/a')));
+  assert.ok(links.some((l) => l.endsWith('/app.js')));
+
+  const paths = parseScriptPaths('fetch("/api/users");axios.post("/api/orders",{});const u="/v1/products";');
+  const got = paths.map((p) => p.path);
+  assert.ok(got.includes('/api/users'));
+  assert.ok(paths.find((p) => p.path === '/api/orders')?.method === 'POST');
+
+  const api = parseOpenApi(JSON.stringify({ openapi: '3.0.0', servers: [{ url: 'https://x.test' }], paths: { '/pets': { get: {} } } }), 'https://x.test/openapi.json');
+  assert.equal(api.length, 1);
+  assert.equal(api[0].method, 'GET');
+});
+
+test('route shapes collapse numeric and id segments', () => {
+  assert.equal(routeShape('https://x.test/item/1'), routeShape('https://x.test/item/2'));
+  assert.notEqual(routeShape('https://x.test/item/1'), routeShape('https://x.test/basket/1'));
+  assert.ok(similarity('the quick brown fox', 'the quick brown fox') === 1);
+});
+
+test('NotFoundBaseline detects a site that answers everything with 200', async () => {
+  const spa = `<!doctype html><html><head><title>App</title></head><body>${'<p>hi</p>'.repeat(50)}</body></html>`;
+  const srv = await startServer((_req, res) => { res.setHeader('content-type', 'text/html'); res.end(spa); });
+  try {
+    const gw = new HttpGateway({ baseUrl: srv.url, environment: 'STAGING' });
+    const baseline = await NotFoundBaseline.learn(gw);
+    assert.equal(baseline.answersEverythingWith200, true);
+    const res = await gw.request('/totally-made-up-path');
+    assert.equal(baseline.matches(res), true, 'an invented path must be seen as "not found"');
+  } finally { srv.close(); }
+});
+
+test('recon crawls a clean site within scope and stays read-only on production', async () => {
+  const html = (body: string) => `<!doctype html><html><head><title>Shop</title></head><body>${body}</body></html>`;
+  const srv = await startServer((req, res) => {
+    const u = new URL(req.url || '/', 'http://x');
+    if (u.pathname === '/') { res.setHeader('content-type', 'text/html'); return res.end(html('<a href="/about">about</a> <a href="/products?id=1">p</a> <form action="/contact" method="post"><input name="email"></form>')); }
+    if (u.pathname === '/about') { res.setHeader('content-type', 'text/html'); return res.end(html('about us')); }
+    if (u.pathname === '/products') { res.setHeader('content-type', 'text/html'); return res.end(html('product ' + (u.searchParams.get('id') || ''))); }
+    res.statusCode = 404; res.end('nope');
+  });
+  try {
+    const recon = await reconTarget(srv.url, { environment: 'PRODUCTION', rateLimitRps: 50 });
+    assert.ok(recon.coverage.pagesVisited >= 3, `expected to find pages, got ${recon.coverage.pagesVisited}`);
+    assert.ok(recon.coverage.inputsFound >= 1, 'expected the id query input');
+    assert.equal(srv.hits.every((h) => h.startsWith('GET ') || h.startsWith('HEAD ')), true, 'no write requests on production');
+    assert.equal(recon.coverage.stoppedReason, null);
+  } finally { srv.close(); }
+});

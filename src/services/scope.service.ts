@@ -52,20 +52,19 @@ export function pathMatchesPattern(path: string, pattern: string): boolean {
     return true;
   }
 
+  // Wildcards anywhere: /api/*, /delete*, */checkout*. "/api/*" also covers "/api" itself.
+  if (normPattern.includes('*')) {
+    if (normPattern.endsWith('/*') && normPath === normPattern.slice(0, -2)) return true;
+    const body = normPattern
+      .replace(/^\/(?=\*)/, '')
+      .split(/\*+/)
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*');
+    return new RegExp(`^${body}$`).test(normPath);
+  }
+
   // Prefix directory match: /api matches /api/v1, /api/users
-  if (normPath.startsWith(normPattern + '/')) {
-    return true;
-  }
-
-  // Wildcard match: /api/* or /admin/*
-  if (normPattern.endsWith('/*')) {
-    const base = normPattern.slice(0, -2);
-    if (normPath === base || normPath.startsWith(base + '/')) {
-      return true;
-    }
-  }
-
-  return false;
+  return normPath.startsWith(normPattern + '/');
 }
 
 /**

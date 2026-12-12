@@ -56,6 +56,12 @@ export async function normalizeAndSaveFindings(
 ): Promise<NormalizedFindingResult[]> {
   const saved: NormalizedFindingResult[] = [];
 
+  // Fingerprints must be stable across scans of the same target, otherwise "new vs fixed vs
+  // recurring" comparison can never match a finding to its earlier self. Key on the target, not
+  // the scan id (which changes every run).
+  const scanRow = await prisma.scan.findUnique({ where: { id: scanId }, select: { targetId: true } });
+  const stableTargetId = scanRow?.targetId ?? scanId;
+
   for (const raw of rawFindings) {
     // Stage 1: Severity Engine & False Positive Evaluation
     const riskEval = evaluateFindingRisk(raw);
@@ -78,7 +84,7 @@ export async function normalizeAndSaveFindings(
     const severity = validation.adjustedSeverity || riskEval.severity;
 
     const fingerprint = createFindingFingerprint({
-      targetId: scanId,
+      targetId: stableTargetId,
       ruleId: raw.sourceRuleId || raw.title,
       filePath: raw.filePath || raw.targetUrl,
       startLine: raw.lineStart,

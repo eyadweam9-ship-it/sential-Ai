@@ -27,9 +27,24 @@ app.use(express.urlencoded({ extended: true }));
 
 // Serve static frontend files
 const rootDir = process.cwd();
-app.use(express.static(rootDir));
+
+// Block web access to the project's own internals. Serving process.cwd() as static otherwise
+// exposed prisma/dev.db, .env, the TypeScript source, uploads and the downloaded tools to anyone.
+const BLOCKED_STATIC = /(?:^|[\\/])(?:\.env|\.git|\.tools|src|prisma|node_modules|storage|uploads|dist|scripts|\.claude)(?:[\\/]|$)|\.(?:db|sqlite3?|ts|map|log|pem|key|md)$|package(?:-lock)?\.json$|tsconfig|\.bat$/i;
+app.use((req: Request, res: Response, next) => {
+  let decoded = req.path;
+  try { decoded = decodeURIComponent(req.path); } catch { /* use raw */ }
+  if (req.path.startsWith('/api/')) return next();
+  if (BLOCKED_STATIC.test(decoded) || decoded.includes('..')) {
+    res.status(404).send('Not found');
+    return;
+  }
+  next();
+});
+
+app.use(express.static(rootDir, { dotfiles: 'deny', index: false }));
 if (require('fs').existsSync(path.join(rootDir, 'public'))) {
-  app.use(express.static(path.join(rootDir, 'public')));
+  app.use(express.static(path.join(rootDir, 'public'), { dotfiles: 'deny', index: false }));
 }
 
 app.get('/', (req: Request, res: Response) => {

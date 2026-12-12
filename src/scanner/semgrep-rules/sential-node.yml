@@ -1,0 +1,96 @@
+rules:
+  - id: sential-sql-string-concatenation
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A SQL query is built by joining strings that include a variable. If that variable comes from a
+      request, this is SQL injection. Use parameterised queries instead.
+    metadata:
+      cwe: "CWE-89"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $DB.query("..." + $X + "...")
+          - pattern: $DB.query(`...${$X}...`)
+          - pattern: $DB.raw("..." + $X + "...")
+          - pattern: $DB.$M(`SELECT ...${$X}...`)
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: /^['"]/
+
+  - id: sential-command-from-variable
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A shell command is built from a variable. If it is attacker-controlled this allows command
+      injection. Call the program with an argument array (execFile/spawn) and validate inputs.
+    metadata:
+      cwe: "CWE-78"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: (require("child_process")).exec($CMD + $X, ...)
+          - pattern: $CP.exec($CMD + $X, ...)
+          - pattern: $CP.exec(`...${$X}...`, ...)
+          - pattern: $CP.execSync(`...${$X}...`, ...)
+
+  - id: sential-eval-of-variable
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      eval()/new Function() runs a string as code. Passing a variable here lets an attacker run
+      arbitrary code. Remove eval; parse data with JSON.parse or a safe interpreter.
+    metadata:
+      cwe: "CWE-95"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: eval($X)
+          - pattern: new Function(..., $X)
+      - pattern-not: eval("...")
+
+  - id: sential-hardcoded-jwt-secret
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A JWT is signed or verified with a hard-coded string secret. Anyone who reads the source can
+      forge tokens. Load the secret from an environment variable.
+    metadata:
+      cwe: "CWE-798"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $JWT.sign($P, "...", ...)
+          - pattern: $JWT.verify($T, "...", ...)
+
+  - id: sential-response-from-user-path
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A file path built from request input is passed to the filesystem. Without a containment check
+      this is path traversal. Resolve the path and confirm it stays inside the intended folder.
+    metadata:
+      cwe: "CWE-22"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: (require("fs")).readFileSync($REQ.$P + "...", ...)
+          - pattern: $FS.readFile($DIR + $REQ.$P, ...)
+          - pattern: $FS.readFileSync((require("path")).join($DIR, $REQ.$P), ...)
+
+  - id: sential-missing-helmet
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      An Express app is created but no security-headers middleware (helmet) is applied. Add helmet()
+      to set Content-Security-Policy, HSTS and related headers.
+    metadata:
+      cwe: "CWE-693"
+      category: security
+    patterns:
+      - pattern: $APP = express()
+      - pattern-not-inside: |
+          $APP = express()
+          ...
+          $APP.use(helmet(...))

@@ -6,6 +6,20 @@ import { compareWithPreviousScan } from './findings-deduplication.service';
 import { knowledgeBaseService } from './knowledge-base.service';
 import { CVSSCalculatorService } from './cvss-calculator.service';
 
+/**
+ * Escapes text taken from the scanned target (titles, evidence, URLs, snippets) before it is placed
+ * in the HTML report. Without this, a payload reflected by the target would run inside the report a
+ * reviewer opens — the scanner would carry the very attack it is meant to find.
+ */
+function esc(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 const SEVERITY_SCORES: Record<string, number> = {
   CRITICAL: 5,
   HIGH: 4,
@@ -260,7 +274,7 @@ function generatePrintableHtmlReport(data: GeneratedReportData): string {
     <div class="header">
       <div>
         <h1 class="title">SentinelAI Security Assessment</h1>
-        <p style="color:#64748b; margin:6px 0 0 0; font-size:14px;">Target: <b>${data.targetUrl}</b> [${data.environment}] · Generated: ${data.generatedAt}</p>
+        <p style="color:#64748b; margin:6px 0 0 0; font-size:14px;">Target: <b>${esc(data.targetUrl)}</b> [${esc(data.environment)}] · Generated: ${esc(data.generatedAt)}</p>
       </div>
       <span class="badge ${data.scanStatus === 'COMPLETED' ? 'badge-low' : 'badge-high'}">${data.scanStatus}</span>
     </div>
@@ -298,10 +312,10 @@ function generatePrintableHtmlReport(data: GeneratedReportData): string {
       <tbody>
         ${data.toolsExecution.map(t => `
           <tr>
-            <td><b>${t.toolName}</b></td>
-            <td><span class="badge ${t.status === 'COMPLETED' ? 'badge-low' : (t.status === 'SKIPPED' ? 'badge-info' : 'badge-high')}">${t.status}</span></td>
-            <td>${t.executions && t.executions[0] ? `${t.executions[0].durationMs}ms` : '—'}</td>
-            <td style="color:#64748b; font-size:11px;">${t.errorMessage || (t.status === 'COMPLETED' ? 'Executed with clean output' : 'N/A')}</td>
+            <td><b>${esc(t.toolName)}</b></td>
+            <td><span class="badge ${t.status === 'COMPLETED' ? 'badge-low' : (t.status === 'SKIPPED' ? 'badge-info' : 'badge-high')}">${esc(t.status)}</span></td>
+            <td>${t.executions && t.executions[0] ? `${esc(t.executions[0].durationMs)}ms` : '—'}</td>
+            <td style="color:#64748b; font-size:11px;">${esc(t.errorMessage || (t.status === 'COMPLETED' ? 'Executed with clean output' : 'Did not run'))}</td>
           </tr>
         `).join('')}
       </tbody>
@@ -320,27 +334,27 @@ function generatePrintableHtmlReport(data: GeneratedReportData): string {
       return `
       <div class="finding-card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h4 style="margin:0; font-size:15px; color:#0f172a;">${idx + 1}. ${f.title}</h4>
-          <span class="badge badge-${(f.severity || 'low').toLowerCase()}">${f.severity}</span>
+          <h4 style="margin:0; font-size:15px; color:#0f172a;">${idx + 1}. ${esc(f.title)}</h4>
+          <span class="badge badge-${esc((f.severity || 'low').toLowerCase())}">${esc(f.severity)}</span>
         </div>
-        <p style="font-size:11px; color:#64748b; margin:4px 0 8px 0;">Discovered by <b>${f.toolName}</b> · Rule: ${f.sourceRuleId || 'N/A'} · ${f.cwe || 'CWE-200'} · Confidence: ${f.confidence}</p>
-        <p style="font-size:12px; font-family:monospace; color:#3b82f6; margin:0 0 8px 0; word-break:break-all;"><b>Target Location:</b> ${loc}${line}</p>
-        <p style="font-size:13px; color:#334155; margin:0 0 10px 0;">${f.description || ''}</p>
-        
+        <p style="font-size:11px; color:#64748b; margin:4px 0 8px 0;">Discovered by <b>${esc(f.toolName)}</b> · Rule: ${esc(f.sourceRuleId || 'N/A')} · ${esc(f.cwe || 'CWE-200')} · Confidence: ${esc(f.confidence)}</p>
+        <p style="font-size:12px; font-family:monospace; color:#3b82f6; margin:0 0 8px 0; word-break:break-all;"><b>Target Location:</b> ${esc(loc)}${esc(line)}</p>
+        <p style="font-size:13px; color:#334155; margin:0 0 10px 0;">${esc(f.description || '')}</p>
+
         <!-- Threat Impact: What happens if left open -->
         <div style="margin:10px 0; padding:10px 12px; background:#fff7ed; border-left:4px solid #ea580c; border-radius:4px; font-size:12px; color:#9a3412;">
           <b>🚨 What happens if left unpatched (Exploitation Impact):</b>
-          <p style="margin:4px 0 0 0; color:#7c2d12;">${impact}</p>
+          <p style="margin:4px 0 0 0; color:#7c2d12;">${esc(impact)}</p>
         </div>
 
         ${f.evidences && f.evidences[0] ? `
-          <div style="font-size:12px; color:#475569; margin-top:8px;"><b>Observed Evidence:</b> ${f.evidences[0].evidenceSummary || ''}</div>
-          ${f.evidences[0].rawSnippet ? `<pre class="code-snippet">${f.evidences[0].rawSnippet}</pre>` : ''}
+          <div style="font-size:12px; color:#475569; margin-top:8px;"><b>Observed Evidence:</b> ${esc(f.evidences[0].evidenceSummary || '')}</div>
+          ${f.evidences[0].rawSnippet ? `<pre class="code-snippet">${esc(f.evidences[0].rawSnippet)}</pre>` : ''}
         ` : ''}
 
         <div style="margin-top:10px; padding:10px 12px; background:#f0fdf4; border-left:4px solid #16a34a; border-radius:4px; font-size:12px; color:#14532d;">
           <b>🛡️ Recommended Remediation Guidance (Advisory):</b>
-          <p style="margin:4px 0 0 0; color:#166534;">${rem}</p>
+          <p style="margin:4px 0 0 0; color:#166534;">${esc(rem)}</p>
         </div>
 
         ${(() => {

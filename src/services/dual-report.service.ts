@@ -109,41 +109,46 @@ export function generateExecutiveReport(data: GeneratedReportData, lang: 'ar' | 
         : `Sential AI completed a comprehensive autonomous security audit of (${data.targetUrl}). The inspection identified ${total} total findings, including ${crit} Critical and ${high} High-severity risks. Immediate remediation of priority assets protects corporate reputation, ensures business continuity, and mitigates regulatory liabilities.`}
     </p>
 
-    <!-- Compliance Posture Matrix -->
-    <div class="section-title">${isAr ? 'مصفوفة الامتثال للمعايير القياسية العالمية' : 'Regulatory & Compliance Posture Matrix'}</div>
+    <!-- Framework mapping (an indicator from the scan, not a certification) -->
+    <div class="section-title">${isAr ? 'ربط النتائج بالمعايير الشائعة' : 'How Findings Map to Common Frameworks'}</div>
+    <p style="font-size:12px; color:#64748b; margin:0 0 8px 0;">
+      ${isAr
+        ? 'هذا مؤشر آلي مبني على نتائج هذا الفحص فقط، وليس شهادة امتثال رسمية. الامتثال الكامل يتطلب تدقيقًا بشريًا وإجراءات تنظيمية خارج نطاق الأداة.'
+        : 'This is an automated indicator derived from this scan only — not an official compliance certification. Full compliance requires human audit and organisational controls beyond this tool.'}
+    </p>
     <table class="compliance-table">
       <thead>
         <tr>
-          <th>${isAr ? 'المعيار التنظيمي' : 'Security Framework'}</th>
-          <th>${isAr ? 'المجال المستهدف' : 'Target Scope'}</th>
-          <th>${isAr ? 'الحالة' : 'Status'}</th>
-          <th>${isAr ? 'الأثر الإداري' : 'Executive Impact'}</th>
+          <th>${isAr ? 'المعيار' : 'Framework'}</th>
+          <th>${isAr ? 'المجال' : 'Area'}</th>
+          <th>${isAr ? 'إشارة الفحص' : 'Scan Signal'}</th>
+          <th>${isAr ? 'لماذا يهم' : 'Why It Matters'}</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <td><b>OWASP Top 10 (2026)</b></td>
-          <td>Application Security Flaws</td>
-          <td><span class="${crit === 0 && high === 0 ? 'tag-pass' : 'tag-fail'}">${crit === 0 && high === 0 ? (isAr ? 'متوافق' : 'Compliant') : (isAr ? 'يتطلب معالجة' : 'Action Required')}</span></td>
-          <td>${isAr ? 'حماية ضد الاختراقات الشائعة وحقن البيانات.' : 'Guards against top web application exploitation vectors.'}</td>
+          <td><b>OWASP Top 10 (2021)</b></td>
+          <td>Application Security</td>
+          <td><span class="${crit === 0 && high === 0 ? 'tag-pass' : 'tag-fail'}">${crit === 0 && high === 0 ? (isAr ? 'لا ثغرات حرجة/عالية' : 'No Critical/High') : (isAr ? `${crit + high} تحتاج معالجة` : `${crit + high} to address`)}</span></td>
+          <td>${isAr ? 'أكثر فئات ثغرات الويب شيوعًا.' : 'The most common web application weakness categories.'}</td>
         </tr>
         <tr>
-          <td><b>PCI-DSS v4.0 (Req 6.4)</b></td>
-          <td>Payment & Transaction Data</td>
-          <td><span class="${crit === 0 ? 'tag-pass' : 'tag-fail'}">${crit === 0 ? (isAr ? 'ناجح' : 'Passed') : (isAr ? 'معرض للخطر' : 'Deficiency')}</span></td>
-          <td>${isAr ? 'متطلب إلزامي لبوابات الدفع الإلكتروني والبطاقات الائتمانية.' : 'Mandatory requirement for electronic payment gateways.'}</td>
+          <td><b>PCI-DSS v4.0 (Req 6.3)</b></td>
+          <td>Payment Data</td>
+          <td><span class="${crit === 0 ? 'tag-pass' : 'tag-fail'}">${crit === 0 ? (isAr ? 'لا ثغرات حرجة' : 'No Critical') : (isAr ? `${crit} حرجة` : `${crit} Critical`)}</span></td>
+          <td>${isAr ? 'يُلزم بمعالجة الثغرات الحرجة في أنظمة الدفع.' : 'Requires remediating critical flaws in payment systems.'}</td>
         </tr>
         <tr>
           <td><b>ISO/IEC 27001 (A.12.6.1)</b></td>
-          <td>Vulnerability Management</td>
-          <td><span class="tag-pass">${isAr ? 'مُدقّق ومُعتمد' : 'Audit Active'}</span></td>
-          <td>${isAr ? 'إثبات وجود فحص مستمر وإدارة موثقة للثغرات.' : 'Demonstrates active technical vulnerability management.'}</td>
+          <td>Vulnerability Mgmt</td>
+          <td><span class="tag-pass">${isAr ? 'فحص آلي مُطبّق' : 'Automated Scan Run'}</span></td>
+          <td>${isAr ? 'يدعم عملية إدارة الثغرات (لا يُثبت الاعتماد).' : 'Supports a vulnerability-management process (does not prove certification).'}</td>
         </tr>
         <tr>
           <td><b>GDPR (Article 32)</b></td>
-          <td>User Data Protection</td>
-          <td><span class="${crit === 0 && high === 0 ? 'tag-pass' : 'tag-fail'}">${crit === 0 && high === 0 ? (isAr ? 'محمي' : 'Protected') : (isAr ? 'مخاطر تسريب' : 'At Risk')}</span></td>
-          <td>${isAr ? 'حماية من الغرامات القانونية المتعلقة بتسريب بيانات العملاء.' : 'Mitigates statutory liabilities regarding customer PII exposure.'}</td>
+          <td>Data Protection</td>
+          <td><span class="${crit === 0 && high === 0 ? 'tag-pass' : 'tag-fail'}">${crit === 0 && high === 0 ? (isAr ? 'لا مؤشرات تسريب حرجة' : 'No Critical Signals') : (isAr ? 'مخاطر محتملة' : 'Potential Risk')}</span></td>
+          <td>${isAr ? 'يتعلق بحماية بيانات المستخدمين من التسريب.' : 'Relates to protecting user data from exposure.'}</td>
         </tr>
       </tbody>
     </table>

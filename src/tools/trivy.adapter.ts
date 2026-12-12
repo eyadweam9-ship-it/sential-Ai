@@ -1,281 +1,106 @@
 import fs from 'fs';
 import path from 'path';
-import { SecurityToolAdapter, ToolInput, ToolExecutionResult, RawToolFinding } from './security-tool.interface';
+import { SecurityToolAdapter, ToolInput, ToolExecutionResult, RawToolFinding, SeverityLevel } from './security-tool.interface';
+import { ToolLocator } from '../scanner/tool-locator';
+import { runProcess, lastLines } from '../scanner/process-runner';
+import { resultsDir, notInstalled, skipped, ok, failed, hasSource } from '../scanner/adapter-helpers';
 
-interface WebLibraryCveRule {
-  name: string;
-  versionRegex: RegExp;
-  isVulnerable: (version: string) => boolean;
-  cve: string;
-  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
-  title: string;
-  cwe: string;
-  remediation: string;
-}
-
-const WEB_LIBRARY_RULES: WebLibraryCveRule[] = [
-  {
-    name: 'jQuery',
-    versionRegex: /(?:jQuery\s+v|jquery[-/])([0-9]+\.[0-9]+(?:\.[0-9]+)?)/i,
-    isVulnerable: (ver) => {
-      const parts = ver.split('.').map(Number);
-      if (parts[0] < 3) return true;
-      if (parts[0] === 3 && parts[1] < 5) return true;
-      return false;
-    },
-    cve: 'CVE-2020-11022',
-    severity: 'HIGH',
-    title: 'Outdated jQuery Library: Cross-Site Scripting (XSS) via htmlPrefilter',
-    cwe: 'CWE-79',
-    remediation: 'Upgrade client-side jQuery to version 3.5.0 or later.',
-  },
-  {
-    name: 'Bootstrap',
-    versionRegex: /Bootstrap\s+v([0-9]+\.[0-9]+(?:\.[0-9]+)?)/i,
-    isVulnerable: (ver) => {
-      const parts = ver.split('.').map(Number);
-      if (parts[0] < 4) return true;
-      if (parts[0] === 4 && parts[1] < 3) return true;
-      return false;
-    },
-    cve: 'CVE-2019-8331',
-    severity: 'MEDIUM',
-    title: 'Outdated Bootstrap: Cross-Site Scripting (XSS) in Tooltip and Popover',
-    cwe: 'CWE-79',
-    remediation: 'Upgrade Bootstrap to version 4.3.1 or 5.x.',
-  },
-  {
-    name: 'Lodash',
-    versionRegex: /lodash(?:-amd|-es)?\s+v?([0-9]+\.[0-9]+(?:\.[0-9]+)?)/i,
-    isVulnerable: (ver) => {
-      const parts = ver.split('.').map(Number);
-      if (parts[0] < 4) return true;
-      if (parts[0] === 4 && (parts[1] < 17 || (parts[1] === 17 && (parts[2] || 0) < 21))) return true;
-      return false;
-    },
-    cve: 'CVE-2021-23337',
-    severity: 'HIGH',
-    title: 'Outdated Lodash: Prototype Pollution in template Function',
-    cwe: 'CWE-1321',
-    remediation: 'Upgrade Lodash to version 4.17.21 or later.',
-  },
-  {
-    name: 'Axios',
-    versionRegex: /axios\s+v?([0-9]+\.[0-9]+(?:\.[0-9]+)?)/i,
-    isVulnerable: (ver) => {
-      const parts = ver.split('.').map(Number);
-      if (parts[0] === 0 && parts[1] < 22) return true;
-      return false;
-    },
-    cve: 'CVE-2020-28168',
-    severity: 'HIGH',
-    title: 'Axios Insecure Follow Redirects (Potential SSRF)',
-    cwe: 'CWE-918',
-    remediation: 'Upgrade Axios client library to version 0.22.0 or newer.',
-  },
-  {
-    name: 'Next.js',
-    versionRegex: /next@([0-9]+\.[0-9]+(?:\.[0-9]+)?)/i,
-    isVulnerable: (ver) => {
-      const parts = ver.split('.').map(Number);
-      // Next.js versions < 14.1.1 have known SSR Cache Poisoning (CVE-2024-34351)
-      if (parts[0] < 14) return true;
-      if (parts[0] === 14 && parts[1] === 0) return true;
-      if (parts[0] === 14 && parts[1] === 1 && (parts[2] || 0) < 1) return true;
-      return false;
-    },
-    cve: 'CVE-2024-34351',
-    severity: 'HIGH',
-    title: 'Outdated Next.js Server Components: SSR Host Header Poisoning',
-    cwe: 'CWE-644',
-    remediation: 'Upgrade Next.js framework to version 14.1.1 or higher.',
-  },
-];
-
+/**
+ * Runs the real Aqua Trivy binary in filesystem mode over uploaded source: it reads the project's
+ * own dependency manifests and reports known CVEs from its offline database.
+ */
 export class TrivyAdapter implements SecurityToolAdapter {
   readonly name = 'TRIVY';
-  readonly version = '0.51.0';
-  readonly supportedTargetTypes: Array<'URL' | 'FILE_ZIP' | 'HYBRID'> = ['URL', 'FILE_ZIP', 'HYBRID'];
+  readonly version = 'v0.77.0';
+  readonly supportedTargetTypes: Array<'URL' | 'FILE_ZIP' | 'HYBRID'> = ['FILE_ZIP', 'HYBRID'];
 
   async isAvailable(): Promise<boolean> {
-    return true;
+    return ToolLocator.trivy() !== null;
   }
 
   async run(input: ToolInput): Promise<ToolExecutionResult> {
-    const startTime = Date.now();
+    const started = Date.now();
+    const bin = ToolLocator.trivy();
+    if (!bin) return notInstalled(this.name, this.version, started, 'Run scripts/install-tools.ps1 to enable it.');
+    if (!hasSource(input.sourcePath)) return skipped(this.name, this.version, started, 'No source code was provided for dependency scanning.');
+
+    const dir = resultsDir('trivy');
+    const outPath = path.join(dir, `scan-${input.scanId}.json`);
+    const cache = path.join(dir, 'cache');
+    const run = await runProcess(
+      bin,
+      ['fs', '--scanners', 'vuln,secret,misconfig', '--format', 'json', '--output', outPath, '--cache-dir', cache, '--timeout', '10m', '--no-progress', '--skip-db-update', '--skip-java-db-update', input.sourcePath],
+      { timeoutMs: input.timeoutMs ?? 300_000, env: { TRIVY_DISABLE_VEX_NOTICE: 'true' } }
+    );
+    if (run.startError) return notInstalled(this.name, this.version, started, 'Run scripts/install-tools.ps1 to enable it.', run.startError);
+
+    const findings = this.parse(outPath, input.sourcePath);
+    if (run.timedOut) return failed(this.name, this.version, started, findings, 'Timed out.', 124, outPath);
+    // The offline DB may be empty on a first run; treat "no vulns, clean exit" as success either way.
+    if (run.exitCode !== 0 && findings.length === 0 && !fs.existsSync(outPath)) {
+      const stderr = lastLines(run.stderr);
+      if (/DB|database|download/i.test(stderr)) return skipped(this.name, this.version, started, 'Trivy vulnerability database is not available offline; dependency CVE check skipped.');
+      return failed(this.name, this.version, started, findings, stderr || `Exited with code ${run.exitCode}`, run.exitCode ?? 1, outPath);
+    }
+    return ok(this.name, this.version, started, findings, outPath);
+  }
+
+  private parse(outPath: string, root: string): RawToolFinding[] {
+    let doc: any;
+    try { doc = JSON.parse(fs.readFileSync(outPath, 'utf8')); } catch { return []; }
     const findings: RawToolFinding[] = [];
-
-    const outputDir = path.join(process.cwd(), 'storage', 'tool-results', 'trivy');
-    if (!fs.existsSync(outputDir)) {
-      fs.mkdirSync(outputDir, { recursive: true });
-    }
-
-    try {
-      // 1. If Target is a live URL, perform Software Composition Analysis (SCA) on client libraries
-      if (input.targetUrl) {
-        await this.auditWebLibraries(input.targetUrl, findings);
+    const seen = new Set<string>();
+    for (const res of doc?.Results || []) {
+      const target = path.relative(root, res.Target || '').replace(/\\/g, '/') || res.Target;
+      for (const v of res.Vulnerabilities || []) {
+        const key = `${v.VulnerabilityID}:${v.PkgName}:${v.InstalledVersion}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        findings.push({
+          title: `${v.PkgName} ${v.InstalledVersion}: ${v.VulnerabilityID}`,
+          severity: this.mapSeverity(v.Severity),
+          confidence: 'CONFIRMED',
+          verificationStatus: 'VERIFIED',
+          category: 'VULNERABLE_DEPENDENCY',
+          sourceRuleId: `trivy:${v.VulnerabilityID}`,
+          filePath: target,
+          evidenceSummary: `${v.Title || v.VulnerabilityID} in ${v.PkgName} ${v.InstalledVersion}.${v.FixedVersion ? ` Fixed in ${v.FixedVersion}.` : ' No fixed version published yet.'}`,
+          rawSnippet: `${v.PkgName}@${v.InstalledVersion} (${target})`,
+          remediation: v.FixedVersion ? `Update ${v.PkgName} to ${v.FixedVersion} or later.` : `Track ${v.VulnerabilityID}; no fix is published yet. Consider a workaround or alternative package.`,
+          cwe: Array.isArray(v.CweIDs) ? v.CweIDs[0] : undefined,
+          cve: /^CVE-/i.test(v.VulnerabilityID) ? v.VulnerabilityID : undefined,
+        });
       }
-
-      // 2. If source files or directory exist, audit package manifests & Dockerfiles
-      const sourceDir = input.sourcePath || (input.targetType === 'FILE_ZIP' ? input.targetUrl : null);
-      if (sourceDir && fs.existsSync(sourceDir)) {
-        this.auditLocalProject(sourceDir, findings);
+      for (const m of res.Misconfigurations || []) {
+        if (m.Status && m.Status !== 'FAIL') continue;
+        const key = `${m.ID}:${target}:${m.CauseMetadata?.StartLine || 0}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        findings.push({
+          title: `${m.Title || m.ID}`,
+          severity: this.mapSeverity(m.Severity),
+          confidence: 'POTENTIAL',
+          verificationStatus: 'NEEDS_REVIEW',
+          category: 'MISCONFIGURATION',
+          sourceRuleId: `trivy:${m.ID}`,
+          filePath: target,
+          lineStart: m.CauseMetadata?.StartLine,
+          evidenceSummary: `${m.Description || m.Title || m.ID}`,
+          remediation: m.Resolution || 'Follow the referenced benchmark to correct this setting.',
+          cwe: undefined,
+        });
       }
-
-      const resultPath = path.join(outputDir, `scan-${input.scanId}-trivy.json`);
-      fs.writeFileSync(resultPath, JSON.stringify({
-        tool: this.name,
-        version: this.version,
-        targetUrl: input.targetUrl || null,
-        sourceDir: sourceDir || null,
-        scannedAt: new Date().toISOString(),
-        findingsCount: findings.length,
-        findings,
-      }, null, 2), 'utf8');
-
-      return {
-        toolName: this.name,
-        toolVersion: this.version,
-        success: true,
-        exitCode: 0,
-        durationMs: Date.now() - startTime,
-        findings,
-        resultPath,
-      };
-    } catch (error) {
-      return {
-        toolName: this.name,
-        toolVersion: this.version,
-        success: false,
-        exitCode: 1,
-        durationMs: Date.now() - startTime,
-        findings,
-        errorSummary: (error as Error).message,
-      };
     }
+    return findings;
   }
 
-  private async auditWebLibraries(targetUrl: string, findings: RawToolFinding[]): Promise<void> {
-    try {
-      const resp = await fetch(targetUrl, {
-        method: 'GET',
-        headers: { 'User-Agent': 'Mozilla/5.0 SentinelAI-Trivy/2.0' },
-        signal: AbortSignal.timeout(10_000),
-      });
-
-      if (!resp.ok) return;
-      const html = await resp.text();
-
-      // Check HTML for library version banners or script filenames
-      this.matchLibrarySignatures(html, targetUrl, findings);
-
-      // Extract script tags
-      const scriptRegex = /<script[^>]+src=["']([^"'>\s]+)["']/gi;
-      const scriptUrls: string[] = [];
-      let match: RegExpExecArray | null;
-      while ((match = scriptRegex.exec(html)) !== null) {
-        const raw = match[1].trim();
-        try {
-          const resolved = new URL(raw, targetUrl).toString();
-          if (!scriptUrls.includes(resolved)) {
-            scriptUrls.push(resolved);
-          }
-        } catch {}
-      }
-
-      // Inspect external scripts for library banners (up to 12 scripts)
-      for (const sUrl of scriptUrls.slice(0, 12)) {
-        try {
-          const sResp = await fetch(sUrl, {
-            method: 'GET',
-            headers: { 'User-Agent': 'SentinelAI-Trivy/2.0' },
-            signal: AbortSignal.timeout(6000),
-          }).catch(() => null);
-
-          if (sResp && sResp.ok) {
-            const jsContent = (await sResp.text().catch(() => '')).slice(0, 300_000);
-            this.matchLibrarySignatures(jsContent, sUrl, findings);
-          }
-        } catch {}
-      }
-    } catch (err) {
-      console.warn('[Trivy] Web library audit warning:', (err as Error).message);
-    }
-  }
-
-  private matchLibrarySignatures(text: string, locationUrl: string, findings: RawToolFinding[]): void {
-    for (const rule of WEB_LIBRARY_RULES) {
-      const match = text.match(rule.versionRegex);
-      if (match && match[1]) {
-        const detectedVer = match[1];
-        if (rule.isVulnerable(detectedVer)) {
-          const exists = findings.some(f => f.sourceRuleId === rule.cve && f.filePath === locationUrl);
-          if (!exists) {
-            findings.push({
-              title: rule.title,
-              severity: rule.severity,
-              confidence: 'HIGH',
-              category: 'VULNERABLE_DEPENDENCY',
-              sourceRuleId: rule.cve,
-              filePath: locationUrl,
-              evidenceSummary: `Detected "${rule.name}" library version ${detectedVer} in ${path.basename(locationUrl) || 'index'} which is vulnerable to ${rule.cve}.`,
-              remediation: rule.remediation,
-              cwe: rule.cwe,
-              cve: rule.cve,
-            });
-          }
-        }
-      }
-    }
-  }
-
-  private auditLocalProject(dirPath: string, findings: RawToolFinding[]): void {
-    const pkgPath = path.join(dirPath, 'package.json');
-    if (fs.existsSync(pkgPath)) {
-      try {
-        const pkgData = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-        const deps = { ...(pkgData.dependencies || {}), ...(pkgData.devDependencies || {}) };
-
-        for (const [depName, depVer] of Object.entries(deps)) {
-          const cleanVer = String(depVer).replace(/^[\^~>=<]/, '');
-          for (const rule of WEB_LIBRARY_RULES) {
-            if (depName.toLowerCase() === rule.name.toLowerCase() && rule.isVulnerable(cleanVer)) {
-              findings.push({
-                title: rule.title,
-                severity: rule.severity,
-                confidence: 'HIGH',
-                category: 'VULNERABLE_DEPENDENCY',
-                sourceRuleId: rule.cve,
-                filePath: path.relative(process.cwd(), pkgPath).replace(/\\/g, '/'),
-                evidenceSummary: `Package "${depName}" detected at version ${depVer} which is vulnerable to ${rule.cve}.`,
-                remediation: `Upgrade "${depName}" to the latest patched version.`,
-                cwe: rule.cwe,
-                cve: rule.cve,
-              });
-            }
-          }
-        }
-      } catch {}
-    }
-
-    const dockerfilePath = path.join(dirPath, 'Dockerfile');
-    if (fs.existsSync(dockerfilePath)) {
-      try {
-        const content = fs.readFileSync(dockerfilePath, 'utf8');
-        if (!content.includes('USER ') || content.includes('USER root')) {
-          findings.push({
-            title: 'Container Image Configured to Run as Root User',
-            severity: 'MEDIUM',
-            confidence: 'CONFIRMED',
-            category: 'CONTAINER_MISCONFIGURATION',
-            sourceRuleId: 'TRIVY-DS002',
-            filePath: path.relative(process.cwd(), dockerfilePath).replace(/\\/g, '/'),
-            evidenceSummary: 'Dockerfile does not specify an unprivileged USER instruction. Running as root violates the principle of least privilege.',
-            remediation: 'Specify an unprivileged user (e.g. USER node) in the Dockerfile.',
-            cwe: 'CWE-250',
-          });
-        }
-      } catch {}
+  private mapSeverity(s?: string): SeverityLevel {
+    switch (String(s || '').toUpperCase()) {
+      case 'CRITICAL': return 'CRITICAL';
+      case 'HIGH': return 'HIGH';
+      case 'MEDIUM': return 'MEDIUM';
+      case 'LOW': return 'LOW';
+      default: return 'LOW';
     }
   }
 }
