@@ -10,6 +10,7 @@ import { referencesAnObject } from '../src/scanner/idor-auditor';
 import { normalizeCwe } from '../src/services/correlation.service';
 import { parseOpenApi } from '../src/scanner/site-map';
 import { fingerprint } from '../src/scanner/tech-fingerprint';
+import { SqliAuditorService, detectSqlError } from '../src/services/sqli-auditor.service';
 
 // Lets the gateway treat a 127.0.0.1 test server as if it were a live production site.
 process.env.SENTIAL_ALLOW_LOCAL_PRODUCTION = 'true';
@@ -147,6 +148,37 @@ test('fingerprint stays empty for a bare response', () => {
   const fp = fingerprint({ 'content-type': 'text/html' }, [], '<html><body>hi</body></html>');
   assert.equal(fp.technologies.length, 0);
   assert.equal(fp.isWordPress, false);
+});
+
+test('detectSqlError recognises engine errors, ignores clean text', () => {
+  assert.equal(detectSqlError('You have an error in your SQL syntax near ...'), 'MySQL');
+  assert.equal(detectSqlError('Warning: pg_query(): unterminated quoted string'), 'PostgreSQL');
+  assert.equal(detectSqlError('<html>welcome back</html>'), null);
+});
+
+test('SQLi auditor confirms error-based injection with evidence', async () => {
+  const srv = await startServer((req, res) => {
+    const u = new URL(req.url || '/', 'http://x');
+    const id = u.searchParams.get('id') || '';
+    if (id.includes("'")) {
+      res.writeHead(500); res.end('Error: You have an error in your SQL syntax near "\'"');
+    } else {
+      res.writeHead(200); res.end('<html>product 1</html>');
+    }
+  });
+  const findings = await SqliAuditorService.auditEndpoint(srv.url + '?id=1', [], undefined, undefined, false);
+  srv.close();
+  assert.equal(findings.length >= 1, true);
+  assert.equal(findings[0].category, 'SQL_INJECTION');
+  assert.equal(findings[0].confidence, 'CONFIRMED');
+  assert.ok((findings[0].rawSnippet || '').includes('Leaked DB error'));
+});
+
+test('SQLi auditor reports nothing against a clean endpoint', async () => {
+  const srv = await startServer((_req, res) => { res.writeHead(200); res.end('<html>static page</html>'); });
+  const findings = await SqliAuditorService.auditEndpoint(srv.url + '?id=1', [], undefined, undefined, false);
+  srv.close();
+  assert.equal(findings.length, 0);
 });
 
 test('recon crawls a clean site within scope and stays read-only on production', async () => {

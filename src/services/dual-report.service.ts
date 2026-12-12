@@ -69,7 +69,7 @@ export function generateExecutiveReport(data: GeneratedReportData, lang: 'ar' | 
       <div>
         <h1 class="brand-title">${isAr ? 'تقرير تقييم المخاطر السيبرانية والامتثال للإدارة' : 'Executive Cyber Risk & Compliance Assessment'}</h1>
         <div class="brand-sub">
-          ${isAr ? 'الهدف المعتمد:' : 'Certified Target:'} <b>${data.targetUrl}</b> | ${isAr ? 'البيئة:' : 'Environment:'} <b>${data.environment}</b> | ${isAr ? 'التاريخ:' : 'Date:'} ${new Date(data.generatedAt).toLocaleDateString(isAr ? 'ar-EG' : 'en-US')}
+          ${isAr ? 'الهدف المفحوص:' : 'Scanned Target:'} <b>${data.targetUrl}</b> | ${isAr ? 'البيئة:' : 'Environment:'} <b>${data.environment}</b> | ${isAr ? 'التاريخ:' : 'Date:'} ${new Date(data.generatedAt).toLocaleDateString(isAr ? 'ar-EG' : 'en-US')}
         </div>
       </div>
       <div style="text-align:${isAr ? 'left' : 'right'}; font-size:12px; color:#64748b;">
@@ -251,11 +251,32 @@ export function generateTechnicalReport(data: GeneratedReportData, lang: 'ar' | 
 
           <p style="font-size:13px; color:#334155; margin:0 0 10px 0;">${escapeCode(f.description || '')}</p>
 
+          ${(() => {
+            const conf = String(f.confidence || '').toUpperCase();
+            const verified = conf === 'CONFIRMED' || String(f.verificationStatus || '').toUpperCase() === 'VERIFIED';
+            const col = verified ? '#16a34a' : '#ca8a04';
+            const label = verified
+              ? (isAr ? 'مؤكّدة بدليل حيّ' : 'Confirmed with live evidence')
+              : (isAr ? 'تحتاج مراجعة يدوية' : 'Needs manual verification');
+            return `<div style="margin:6px 0;"><span style="display:inline-block; font-size:11px; font-weight:700; color:#fff; background:${col}; padding:2px 8px; border-radius:4px;">${label}</span></div>`;
+          })()}
+
           ${f.evidences && f.evidences[0] ? `
             <div style="font-size:12px; font-weight:700; color:#475569; margin-top:8px;">${isAr ? 'الموقع والأدلة المرصودة:' : 'Observed Evidence & Location:'}</div>
             <div style="font-size:11px; color:#64748b; font-family:monospace;">${escapeCode(f.evidences[0].filePath || f.evidences[0].url || '')} ${f.evidences[0].lineStart ? '(Line ' + f.evidences[0].lineStart + ')' : ''}</div>
             ${f.evidences[0].rawSnippet ? `<pre class="code-snippet">${escapeCode(f.evidences[0].rawSnippet)}</pre>` : ''}
           ` : ''}
+
+          ${(() => {
+            let related: Array<{ tool?: string; title?: string }> = [];
+            try { related = f.relatedFindingsJson ? JSON.parse(f.relatedFindingsJson) : []; } catch {}
+            if (!related.length) return '';
+            const items = related.map(r => `<li style="margin:2px 0;">${escapeCode(r.tool || '')} — ${escapeCode(r.title || '')}</li>`).join('');
+            return `<div style="margin-top:10px; padding:10px 12px; background:#eff6ff; border-${isAr ? 'right' : 'left'}:3px solid #2563eb; border-radius:6px; font-size:12px; color:#1e3a8a;">
+              <b>${isAr ? 'تأكيد متقاطع (نفس الثغرة في الكود وعلى الموقع الحيّ):' : 'Cross-confirmed (same weakness in code and on the live site):'}</b>
+              <ul style="margin:6px 0 0 0; padding-${isAr ? 'right' : 'left'}:18px;">${items}</ul>
+            </div>`;
+          })()}
 
           ${kbDiff && kbDiff.vulnerable_code && kbDiff.secure_code ? `
             <div style="margin-top:12px; padding:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px;">

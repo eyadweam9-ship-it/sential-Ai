@@ -25,6 +25,7 @@ import { FormFuzzerService } from './form-fuzzer.service';
 import { SslCipherAuditorService } from './ssl-cipher-auditor.service';
 import { SstiAuditorService } from './ssti-auditor.service';
 import { LfiCmdAuditorService } from './lfi-cmd-auditor.service';
+import { SqliAuditorService } from './sqli-auditor.service';
 import { CloudLeakAuditorService } from './cloud-leak-auditor.service';
 import { SecurityIntentCompilerService } from './security-intent-compiler.service';
 import { ContinuousMonitoringService } from './continuous-monitoring.service';
@@ -570,6 +571,17 @@ export async function orchestrateScan(scanId: number): Promise<void> {
             } catch (lfiErr) {
               console.warn('[ScanOrchestrator] LFI/CMD auditor notice:', (lfiErr as Error).message);
             }
+          }
+
+          // 9b. Active SQL Injection — error-based is a read-only single GET (safe on production);
+          //     boolean-based blind runs only off production (handled inside the auditor).
+          try {
+            const sqliFindings = await SqliAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd);
+            if (sqliFindings.length > 0) {
+              await normalizeAndSaveFindings(scanId, 'SQLI_AUDITOR', sqliFindings);
+            }
+          } catch (sqliErr) {
+            console.warn('[ScanOrchestrator] SQLi auditor notice:', (sqliErr as Error).message);
           }
 
           // 10. Cloud Storage Bucket Reconnaissance

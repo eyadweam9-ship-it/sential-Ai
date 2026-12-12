@@ -3948,6 +3948,37 @@ const App = {
                         </div>
                     `}
 
+                    ${isDev ? '' : `
+                    <!-- Authenticated scan (optional): credentials let the crawler reach pages behind login -->
+                    <div class="boundary-list-row" style="margin-top:1.1rem; border-top:1px solid #e2e8f0; padding-top:1rem;">
+                        <div class="boundary-row-head" style="display:flex; align-items:center; justify-content:space-between; cursor:pointer;" onclick="App.toggleAuthScanPanel()">
+                            <span class="boundary-row-label">🔐 Authenticated scan <span style="font-weight:400; color:#94a3b8;">(optional)</span></span>
+                            <span style="font-size:11px; color:#2563eb;">${this.scanState.showAuthScan ? 'Hide ▲' : 'Add credentials ▼'}</span>
+                        </div>
+                        <p class="mt-0.5 text-[11px] text-slate-500">Provide a logged-in session so the scanner reaches pages behind the login and finds deeper issues. Read-only; used only for this target.</p>
+                        ${this.scanState.showAuthScan ? `
+                        <div style="margin-top:10px; display:flex; flex-direction:column; gap:10px;">
+                            <label class="field">
+                                <span class="field-label" style="font-size:0.72rem;">Session cookie</span>
+                                <span class="input-wrap" style="height:38px;"><input type="text" id="scope-session-cookie" placeholder="sid=abc123; other=..." value="${escapeHtml(this.scanState.scope.sessionCookie || '')}"></span>
+                            </label>
+                            <label class="field">
+                                <span class="field-label" style="font-size:0.72rem;">Authorization header</span>
+                                <span class="input-wrap" style="height:38px;"><input type="text" id="scope-auth-header" placeholder="Bearer eyJhbGci..." value="${escapeHtml(this.scanState.scope.authHeader || '')}"></span>
+                            </label>
+                            <label class="field">
+                                <span class="field-label" style="font-size:0.72rem;">Second user session <span style="font-weight:400;color:#94a3b8;">(enables IDOR/BOLA check)</span></span>
+                                <span class="input-wrap" style="height:38px;"><input type="text" id="scope-session-cookie-b" placeholder="sid=secondUser..." value="${escapeHtml(this.scanState.scope.sessionCookieB || '')}"></span>
+                            </label>
+                            <label class="field">
+                                <span class="field-label" style="font-size:0.72rem;">API description URL <span style="font-weight:400;color:#94a3b8;">(OpenAPI/Swagger, seeds the crawl)</span></span>
+                                <span class="input-wrap" style="height:38px;"><input type="text" id="scope-openapi-url" placeholder="https://target/openapi.json" value="${escapeHtml(this.scanState.scope.openApiUrl || '')}"></span>
+                            </label>
+                        </div>
+                        ` : ''}
+                    </div>
+                    `}
+
                     <!-- Authorization & Scope Gate Hero Card -->
                     <div class="hero-gate-card ${isVerified || isDev ? 'cleared' : 'locked'}">
                         <div class="hero-gate-header">
@@ -3993,8 +4024,27 @@ const App = {
         `;
     },
 
+    toggleAuthScanPanel() {
+        this.scanState.showAuthScan = !this.scanState.showAuthScan;
+        this.render();
+    },
+
+    captureAuthScanInputs() {
+        const map = {
+            sessionCookie: 'scope-session-cookie',
+            authHeader: 'scope-auth-header',
+            sessionCookieB: 'scope-session-cookie-b',
+            openApiUrl: 'scope-openapi-url',
+        };
+        for (const [key, id] of Object.entries(map)) {
+            const el = document.getElementById(id);
+            if (el) this.scanState.scope[key] = el.value.trim() || undefined;
+        }
+    },
+
     async handleScopeContinue() {
         this.ensureScopeArrays();
+        this.captureAuthScanInputs();
         const inc = document.getElementById('scope-included-paths');
         const exc = document.getElementById('scope-excluded-paths');
         if (inc && inc.value) {
@@ -4064,6 +4114,9 @@ const App = {
                     rateLimit: '10 req/sec',
                     sessionCookie: this.scanState.scope.sessionCookie || undefined,
                     authHeader: this.scanState.scope.authHeader || undefined,
+                    sessionCookieB: this.scanState.scope.sessionCookieB || undefined,
+                    authHeaderB: this.scanState.scope.authHeaderB || undefined,
+                    openApiUrl: this.scanState.scope.openApiUrl || undefined,
                 }),
                 session_cookie: this.scanState.scope.sessionCookie || undefined,
                 auth_token: this.scanState.scope.authHeader || undefined,
