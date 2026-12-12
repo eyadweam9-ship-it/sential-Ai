@@ -15,7 +15,6 @@ import { AttackSurfaceService } from './attack-surface.service';
 import { AIReasoningService } from './ai-reasoning.service';
 import { AccessControlAuditorService } from './access-control-auditor.service';
 import { TokenVerifierService } from './token-verifier.service';
-import { OastService } from './oast.service';
 import { GraphqlAuditorService } from './graphql-auditor.service';
 import { JwtAuditorService } from './jwt-auditor.service';
 import { SsrfAuditorService } from './ssrf-auditor.service';

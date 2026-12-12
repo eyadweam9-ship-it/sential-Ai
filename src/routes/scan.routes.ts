@@ -11,24 +11,13 @@ import { evaluateScope, normalizeScopePath, ScopeRule } from '../services/scope.
 import { orchestrateScan } from '../services/scan-orchestrator.service';
 import { countFilesAndLines } from '../utils/file-counter';
 import { optionalAuth, requireAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
-import { OastService } from '../services/oast.service';
 import { ApiSpecImporterService } from '../services/api-spec-importer.service';
 import { SecurityIntentCompilerService } from '../services/security-intent-compiler.service';
 import { ContinuousMonitoringService } from '../services/continuous-monitoring.service';
 import { OmnichannelAlertService } from '../services/omnichannel-alerts.service';
 import { AttackGraphService } from '../services/attack-graph.service';
-import { SecurityEvolutionService } from '../services/security-evolution.service';
-import { VulnerabilityChainService } from '../services/vulnerability-chain.service';
-import { DistributedQueueService } from '../services/distributed-queue.service';
-import { BrowserClusterService } from '../services/browser-cluster.service';
-import { DeltaScannerService } from '../services/delta-scanner.service';
-import { WafThrottlerService } from '../services/waf-throttler.service';
-import { ApiIntrospectionService } from '../services/api-introspection.service';
-import { SubdomainReconService } from '../services/subdomain-recon.service';
-import { PortFingerprintService } from '../services/port-fingerprint.service';
 import { JsAstScraperService } from '../services/js-ast-scraper.service';
 import { SarifExporterService } from '../services/sarif-exporter.service';
-import { YamlTemplateEngineService } from '../services/yaml-template-engine.service';
 import { FalsePositiveFilterService } from '../services/false-positive-filter.service';
 
 export const scanRouter = Router();
@@ -76,22 +65,6 @@ const upload = multer({
 const folderUpload = multer({
   storage,
   limits: { fileSize: 1024 * 1024 * 1024, files: 1000 },
-});
-
-/**
- * ALL /api/scans/oast/callback
- * Out-of-Band Application Security Testing (OAST) listener callback
- * Triggers when a target executes an out-of-band canary payload (Blind SSRF / Blind RCE / Log4j)
- */
-scanRouter.all('/oast/callback', async (req: Request, res: Response): Promise<void> => {
-  const token = (req.query.token || req.body?.token || req.headers['x-oast-token'] || '') as string;
-  const clientIp = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '127.0.0.1') as string;
-
-  if (token) {
-    await OastService.recordCallback(token, clientIp, req.headers as any, JSON.stringify(req.body || {}));
-  }
-
-  res.status(200).send('/* Sential AI OAST Listener OK */');
 });
 
 /**
@@ -2459,36 +2432,6 @@ scanRouter.post('/:id/what-if', async (req: Request, res: Response): Promise<voi
 });
 
 /**
- * GET /api/scan/:id/evolution
- * Historical vulnerability evolution and regression trend
- */
-scanRouter.get('/:id/evolution', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const scanId = Number(req.params.id);
-    const evolution = await SecurityEvolutionService.analyzeEvolution(scanId);
-    res.status(200).json({ success: true, evolution });
-  } catch (error) {
-    console.error('Get evolution error:', error);
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-/**
- * GET /api/scan/:id/chains
- * Predicts multi-step exploit chains and future compound risk
- */
-scanRouter.get('/:id/chains', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const scanId = Number(req.params.id);
-    const chains = await VulnerabilityChainService.predictChains(scanId);
-    res.status(200).json({ success: true, report: chains });
-  } catch (error) {
-    console.error('Get exploit chains error:', error);
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-/**
  * Continuous Attack Surface Monitoring Routes
  */
 scanRouter.post('/monitoring/register', (req: Request, res: Response): void => {
@@ -2572,183 +2515,9 @@ scanRouter.post('/alerts/test', async (req: Request, res: Response): Promise<voi
 
 /**
  * ============================================================================
- * TRACK 1: Performance & High Concurrency Routes
- * ============================================================================
- */
-scanRouter.get('/queue/metrics', (req: Request, res: Response): void => {
-  try {
-    const metrics = DistributedQueueService.getInstance().getMetrics();
-    res.status(200).json({ success: true, metrics });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-scanRouter.post('/queue/enqueue', (req: Request, res: Response): void => {
-  try {
-    const { scanId, host, taskType, payload, priority } = req.body;
-    if (!scanId || !host || !taskType) {
-      res.status(400).json({ success: false, error: 'scanId, host, and taskType are required.' });
-      return;
-    }
-    const job = DistributedQueueService.getInstance().enqueue(
-      Number(scanId),
-      String(host),
-      String(taskType),
-      payload || {},
-      priority || 'NORMAL'
-    );
-    res.status(200).json({ success: true, job });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-scanRouter.get('/browser-cluster/stats', (req: Request, res: Response): void => {
-  try {
-    const cluster = BrowserClusterService.getInstance();
-    res.status(200).json({
-      success: true,
-      available: cluster.isAvailable(),
-      browserPath: cluster.getBrowserPath(),
-      stats: cluster.getStats(),
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-scanRouter.post('/browser-cluster/render', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { url, timeoutMs } = req.body;
-    if (!url) {
-      res.status(400).json({ success: false, error: 'Target URL is required.' });
-      return;
-    }
-    const html = await BrowserClusterService.getInstance().renderPage(url, timeoutMs || 7000);
-    res.status(200).json({ success: true, renderedLength: html?.length || 0, htmlSnippet: html?.substring(0, 500) });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-scanRouter.post('/delta/evaluate', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { url } = req.body;
-    if (!url) {
-      res.status(400).json({ success: false, error: 'Target URL is required.' });
-      return;
-    }
-    const result = await DeltaScannerService.getInstance().evaluateEndpoint(url);
-    res.status(200).json({ success: true, result });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-scanRouter.get('/delta/cache', (req: Request, res: Response): void => {
-  try {
-    const cache = DeltaScannerService.getInstance().getCacheStats();
-    res.status(200).json({ success: true, cache });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-/**
- * ============================================================================
- * TRACK 2: Detection Depth & Evasion Routes
- * ============================================================================
- */
-scanRouter.post('/waf/analyze', (req: Request, res: Response): void => {
-  try {
-    const { host, statusCode = 200, headers = {}, bodySample } = req.body;
-    if (!host) {
-      res.status(400).json({ success: false, error: 'Host is required.' });
-      return;
-    }
-    const analysis = WafThrottlerService.getInstance().analyzeResponse(
-      host,
-      Number(statusCode),
-      headers,
-      bodySample
-    );
-    res.status(200).json({ success: true, analysis });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-scanRouter.get('/waf/evasion-headers', (req: Request, res: Response): void => {
-  try {
-    const headers = WafThrottlerService.getInstance().getEvasionHeaders();
-    res.status(200).json({ success: true, evasionHeaders: headers });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-scanRouter.post('/oast/generate-suite', (req: Request, res: Response): void => {
-  try {
-    const { scanId, targetUrl, paramName = 'callback' } = req.body;
-    if (!scanId || !targetUrl) {
-      res.status(400).json({ success: false, error: 'scanId and targetUrl are required.' });
-      return;
-    }
-    const suite = OastService.generatePayloadSuite(Number(scanId), targetUrl, paramName);
-    res.status(200).json({ success: true, suite });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-scanRouter.post('/introspection/audit', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { url } = req.body;
-    if (!url) {
-      res.status(400).json({ success: false, error: 'Target URL is required.' });
-      return;
-    }
-    const result = await ApiIntrospectionService.probeAndAudit(url);
-    res.status(200).json({ success: true, discovered: Boolean(result), result });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-/**
- * ============================================================================
  * TRACK 3: OSINT & Reconnaissance Routes
  * ============================================================================
  */
-scanRouter.post('/recon/subdomains', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { domain, limit = 30 } = req.body;
-    if (!domain) {
-      res.status(400).json({ success: false, error: 'Domain is required.' });
-      return;
-    }
-    const result = await SubdomainReconService.enumerate(domain, Number(limit));
-    res.status(200).json({ success: true, result });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-scanRouter.post('/recon/ports', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { host, timeoutMs = 1200 } = req.body;
-    if (!host) {
-      res.status(400).json({ success: false, error: 'Host is required.' });
-      return;
-    }
-    const result = await PortFingerprintService.scanHost(host, Number(timeoutMs));
-    res.status(200).json({ success: true, result });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
 scanRouter.post('/recon/js-scrape', async (req: Request, res: Response): Promise<void> => {
   try {
     const { scriptUrl, pageUrl, htmlContent } = req.body;
@@ -2815,29 +2584,6 @@ scanRouter.post('/:id/security-gate', async (req: Request, res: Response): Promi
 
     const gate = SarifExporterService.evaluateSecurityGate(scan.findings, req.body);
     res.status(200).json({ success: true, scanId, gate });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-scanRouter.get('/templates/builtin', (req: Request, res: Response): void => {
-  try {
-    const templates = YamlTemplateEngineService.getBuiltinTemplates();
-    res.status(200).json({ success: true, count: templates.length, templates });
-  } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-scanRouter.post('/templates/execute', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { targetUrl, customTemplates } = req.body;
-    if (!targetUrl) {
-      res.status(400).json({ success: false, error: 'targetUrl is required.' });
-      return;
-    }
-    const findings = await YamlTemplateEngineService.executeTemplates(targetUrl, customTemplates || []);
-    res.status(200).json({ success: true, findingsCount: findings.length, findings });
   } catch (error) {
     res.status(500).json({ success: false, error: (error as Error).message });
   }
