@@ -230,8 +230,9 @@ export function generateTechnicalReport(data: GeneratedReportData, lang: 'ar' | 
     ${data.findings.map((f, i) => {
       const sev = (f.severity || 'MEDIUM').toLowerCase();
       const cwe = f.cwe || 'CWE-GENERIC';
-      const cvss = f.cvssScore || (sev === 'critical' ? 9.8 : (sev === 'high' ? 7.5 : 5.0));
-      const vector = f.cvssVector || (sev === 'critical' ? 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H' : 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N');
+      // Show the real CVSS only when the engine actually computed one; never invent a number.
+      const cvssLabel = typeof f.cvssScore === 'number' && f.cvssScore > 0 ? ` (${f.cvssScore})` : '';
+      const vector = f.cvssVector || '';
       const kbDiff = knowledgeBaseService.getRemediationDiff(f.cwe || f.title);
 
       return `
@@ -240,12 +241,12 @@ export function generateTechnicalReport(data: GeneratedReportData, lang: 'ar' | 
             <div style="font-size:16px; font-weight:800; color:#0f172a;">
               #${i + 1} ${escapeCode(f.title)}
             </div>
-            <span class="badge badge-${sev}">${sev.toUpperCase()} (${cvss})</span>
+            <span class="badge badge-${sev}">${sev.toUpperCase()}${cvssLabel}</span>
           </div>
 
           <div style="margin-bottom:12px;">
             <span class="meta-tag">${cwe}</span>
-            <span class="meta-tag">${vector}</span>
+            ${vector ? `<span class="meta-tag">${vector}</span>` : ''}
             <span class="meta-tag">${escapeCode(f.toolName || 'Engine')}</span>
           </div>
 

@@ -3620,7 +3620,7 @@ const App = {
                                 <b style="color:#1e3a8a; font-size:13px;">Unified Comprehensive Engine (Full Project Scan)</b>
                                 <p style="color:#475569; font-size:11px; margin-top:3px;">Scans all files and lines comprehensively across all security domains with zero artificial restrictions.</p>
                                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-                                    <span class="badge" style="background:#dbeafe; color:#1e40af; font-size:10px; font-weight:700; padding:3px 8px; border-radius:9999px;">✓ SAST (Semgrep &amp; CodeQL)</span>
+                                    <span class="badge" style="background:#dbeafe; color:#1e40af; font-size:10px; font-weight:700; padding:3px 8px; border-radius:9999px;">✓ SAST (Semgrep)</span>
                                     <span class="badge" style="background:#dbeafe; color:#1e40af; font-size:10px; font-weight:700; padding:3px 8px; border-radius:9999px;">✓ Secrets &amp; Credentials (Gitleaks)</span>
                                     <span class="badge" style="background:#dbeafe; color:#1e40af; font-size:10px; font-weight:700; padding:3px 8px; border-radius:9999px;">✓ Supply Chain (OSV, Trivy, npm audit)</span>
                                     <span class="badge" style="background:#dbeafe; color:#1e40af; font-size:10px; font-weight:700; padding:3px 8px; border-radius:9999px;">✓ Infrastructure &amp; IaC (Checkov)</span>
@@ -5584,6 +5584,14 @@ const App = {
                                     🇸🇦 النسخة العربية (PDF / معاينة)
                                 </button>
                             </div>
+                        </div>
+
+                        <div style="margin-top:1rem; padding-top:1rem; border-top:1px solid #e2e8f0;">
+                            <div style="font-weight:700; color:#0f172a; font-size:0.85rem; margin-bottom:6px;">🧰 تصدير للمطوّرين وأدوات CI</div>
+                            <p style="font-size:0.72rem; color:#64748b; margin:0 0 8px 0;">صيغة SARIF المعيارية — تتفتح في GitHub Code Scanning وVS Code وأدوات الـCI.</p>
+                            <button type="button" class="button button-secondary" style="font-size:0.75rem; padding:6px 14px;" onclick="window.open(API.withToken('/api/scans/' + ${targetScanId} + '/sarif'), '_blank')">
+                                ⬇️ تحميل SARIF (.sarif)
+                            </button>
                         </div>
                     </div>
 

@@ -154,8 +154,19 @@ export class SqliAuditorService {
         if (t && f && t.status < 500 && f.status < 500) {
           const trueVsBase = similarity(t.body, baseline.body);
           const falseVsBase = similarity(f.body, baseline.body);
-          // TRUE condition looks like the normal page, FALSE condition clearly differs.
-          if (trueVsBase > 0.95 && falseVsBase < 0.85 && Math.abs(t.body.length - f.body.length) > 40) {
+
+          // Second, independent pair to cut false positives from naturally dynamic pages: a numeric
+          // tautology that does not rely on quoting. Confirm only when BOTH pairs behave the same way.
+          const t2 = await get(mk(`${baseVal} OR 1=1`));
+          const f2 = await get(mk(`${baseVal} AND 1=2`));
+          const pair2Agrees = !!(t2 && f2 &&
+            similarity(t2.body, baseline.body) > 0.9 &&
+            similarity(f2.body, baseline.body) < 0.9 &&
+            Math.abs(t2.body.length - f2.body.length) > 40);
+
+          // TRUE condition looks like the normal page, FALSE condition clearly differs, and the
+          // independent numeric pair agrees — so this is not just page-to-page noise.
+          if (trueVsBase > 0.95 && falseVsBase < 0.85 && Math.abs(t.body.length - f.body.length) > 40 && pair2Agrees) {
             findings.push({
               title: `SQL Injection (boolean-based blind) in parameter '${item.param}'`,
               severity: 'CRITICAL',

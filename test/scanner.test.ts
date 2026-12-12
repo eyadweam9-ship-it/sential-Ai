@@ -181,6 +181,19 @@ test('SQLi auditor reports nothing against a clean endpoint', async () => {
   assert.equal(findings.length, 0);
 });
 
+test('SQLi auditor confirms boolean-based blind with two agreeing pairs', async () => {
+  const srv = await startServer((req, res) => {
+    const id = new URL(req.url || '/', 'http://x').searchParams.get('id') || '';
+    // FALSE conditions return an empty result page; everything else returns the full product page.
+    const isFalse = /1'\s*=\s*'2|1\s*=\s*2/.test(id);
+    res.writeHead(200);
+    res.end(isFalse ? '<html>no results</html>' : '<html>product 1 — full details and a long description here</html>');
+  });
+  const findings = await SqliAuditorService.auditEndpoint(srv.url + '?id=1', [], undefined, undefined, false);
+  srv.close();
+  assert.equal(findings.some(f => f.sourceRuleId === 'sqli.boolean-blind'), true);
+});
+
 test('recon crawls a clean site within scope and stays read-only on production', async () => {
   const html = (body: string) => `<!doctype html><html><head><title>Shop</title></head><body>${body}</body></html>`;
   const srv = await startServer((req, res) => {
