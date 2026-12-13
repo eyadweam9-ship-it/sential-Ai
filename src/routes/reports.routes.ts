@@ -4,6 +4,7 @@ import path from 'path';
 import { prisma } from '../config/db';
 import { generateScanReport } from '../services/report.service';
 import { generateExecutiveReport, generateTechnicalReport } from '../services/dual-report.service';
+import { PdfExportService } from '../services/pdf-export.service';
 import { requireAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
 
 export const reportsRouter = Router();
@@ -173,5 +174,39 @@ reportsRouter.get('/scan/:scanId/view', async (req: AuthenticatedRequest, res: R
     res.send(html);
   } catch (error) {
     res.status(500).send(`<h3>Error generating report: ${(error as Error).message}</h3>`);
+  }
+});
+
+/**
+ * GET /api/reports/scan/:scanId/pdf
+ * Render the Executive or Technical report (Arabic or English) to a real PDF with a headless browser
+ * and stream it as a download. Falls back with a clear 503 if no Chromium browser is on the host.
+ */
+reportsRouter.get('/scan/:scanId/pdf', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const scanId = Number(req.params.scanId);
+    const type = (req.query.type as string) === 'technical' ? 'technical' : 'executive';
+    const lang = (req.query.lang as string) === 'ar' ? 'ar' : 'en';
+
+    if (!PdfExportService.isAvailable()) {
+      res.status(503).json({
+        success: false,
+        error: 'PDF rendering needs Microsoft Edge or Google Chrome installed on the server. Use the HTML view and print to PDF from your browser instead.',
+      });
+      return;
+    }
+
+    const reportData = await generateScanReport(scanId);
+    const html = type === 'technical'
+      ? generateTechnicalReport(reportData, lang)
+      : generateExecutiveReport(reportData, lang);
+
+    const pdf = await PdfExportService.htmlToPdf(html);
+    const filename = `Sential-Report-${scanId}-${type}-${lang}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(pdf);
+  } catch (error) {
+    res.status(500).json({ success: false, error: `PDF export failed: ${(error as Error).message}` });
   }
 });

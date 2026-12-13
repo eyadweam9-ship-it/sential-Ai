@@ -31,6 +31,7 @@ import { ContinuousMonitoringService } from './continuous-monitoring.service';
 import { OmnichannelAlertService } from './omnichannel-alerts.service';
 import { reconTarget, ReconResult } from '../scanner/recon';
 import { HttpGateway } from '../scanner/http-gateway';
+import { LoginService } from './login.service';
 import { auditIdor } from '../scanner/idor-auditor';
 import { correlateFindings } from './correlation.service';
 import { diffAgainstPreviousScan } from './scan-diff.service';
@@ -213,6 +214,31 @@ export async function orchestrateScan(scanId: number): Promise<void> {
         if (s.authHeaderB) authHeaderB = String(s.authHeaderB).trim();
         if (s.openApiUrl) openApiUrl = String(s.openApiUrl).trim();
         if (Array.isArray(s.intents)) scanIntents = s.intents;
+
+        // Real form-based login replay: when the user gives login URL + credentials (and has not already
+        // pasted a cookie), log in through the safe gateway and use the captured session for the scan.
+        if (!sessionCookie && s.loginUrl && s.loginUsername && s.loginPassword) {
+          try {
+            const login = await LoginService.login({
+              loginUrl: String(s.loginUrl).trim(),
+              username: String(s.loginUsername),
+              password: String(s.loginPassword),
+              usernameField: s.loginUsernameField ? String(s.loginUsernameField).trim() : undefined,
+              passwordField: s.loginPasswordField ? String(s.loginPasswordField).trim() : undefined,
+              environment: target.environment.toUpperCase() as any,
+              scope: parsedScope,
+              rateLimitRps: target.environment.toUpperCase() === 'PRODUCTION' ? 10 : 25,
+            });
+            if (login.success && login.cookie) {
+              sessionCookie = login.cookie;
+              console.log(`[ScanOrchestrator] Auto-login succeeded: ${login.message}`);
+            } else {
+              console.warn(`[ScanOrchestrator] Auto-login did not establish a session: ${login.message}`);
+            }
+          } catch (loginErr) {
+            console.warn('[ScanOrchestrator] Auto-login error:', (loginErr as Error).message);
+          }
+        }
       }
     } catch {}
 

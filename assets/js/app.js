@@ -3974,6 +3974,36 @@ const App = {
                                 <span class="field-label" style="font-size:0.72rem;">API description URL <span style="font-weight:400;color:#94a3b8;">(OpenAPI/Swagger, seeds the crawl)</span></span>
                                 <span class="input-wrap" style="height:38px;"><input type="text" id="scope-openapi-url" placeholder="https://target/openapi.json" value="${escapeHtml(this.scanState.scope.openApiUrl || '')}"></span>
                             </label>
+                            <div style="margin-top:4px; padding-top:10px; border-top:1px dashed #e2e8f0;">
+                                <div style="font-size:0.72rem; font-weight:700; color:#334155;">Automatic login <span style="font-weight:400;color:#94a3b8;">(instead of pasting a cookie — non-production only)</span></div>
+                                <p style="font-size:11px; color:#94a3b8; margin:2px 0 8px;">The scanner loads the login page, submits these credentials through its safe gateway and reuses the session. CSRF token and field names are detected automatically.</p>
+                                <div style="display:flex; flex-direction:column; gap:8px;">
+                                    <label class="field">
+                                        <span class="field-label" style="font-size:0.72rem;">Login page URL</span>
+                                        <span class="input-wrap" style="height:38px;"><input type="text" id="scope-login-url" placeholder="https://target/login" value="${escapeHtml(this.scanState.scope.loginUrl || '')}"></span>
+                                    </label>
+                                    <div style="display:flex; gap:8px;">
+                                        <label class="field" style="flex:1;">
+                                            <span class="field-label" style="font-size:0.72rem;">Username / email</span>
+                                            <span class="input-wrap" style="height:38px;"><input type="text" id="scope-login-user" autocomplete="off" placeholder="test_user" value="${escapeHtml(this.scanState.scope.loginUsername || '')}"></span>
+                                        </label>
+                                        <label class="field" style="flex:1;">
+                                            <span class="field-label" style="font-size:0.72rem;">Password</span>
+                                            <span class="input-wrap" style="height:38px;"><input type="password" id="scope-login-pass" autocomplete="new-password" placeholder="••••••••" value="${escapeHtml(this.scanState.scope.loginPassword || '')}"></span>
+                                        </label>
+                                    </div>
+                                    <div style="display:flex; gap:8px;">
+                                        <label class="field" style="flex:1;">
+                                            <span class="field-label" style="font-size:0.72rem;">Username field name <span style="font-weight:400;color:#94a3b8;">(optional)</span></span>
+                                            <span class="input-wrap" style="height:38px;"><input type="text" id="scope-login-userfield" placeholder="auto-detect" value="${escapeHtml(this.scanState.scope.loginUsernameField || '')}"></span>
+                                        </label>
+                                        <label class="field" style="flex:1;">
+                                            <span class="field-label" style="font-size:0.72rem;">Password field name <span style="font-weight:400;color:#94a3b8;">(optional)</span></span>
+                                            <span class="input-wrap" style="height:38px;"><input type="text" id="scope-login-passfield" placeholder="auto-detect" value="${escapeHtml(this.scanState.scope.loginPasswordField || '')}"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                         ` : ''}
                     </div>
@@ -4035,6 +4065,11 @@ const App = {
             authHeader: 'scope-auth-header',
             sessionCookieB: 'scope-session-cookie-b',
             openApiUrl: 'scope-openapi-url',
+            loginUrl: 'scope-login-url',
+            loginUsername: 'scope-login-user',
+            loginPassword: 'scope-login-pass',
+            loginUsernameField: 'scope-login-userfield',
+            loginPasswordField: 'scope-login-passfield',
         };
         for (const [key, id] of Object.entries(map)) {
             const el = document.getElementById(id);
@@ -4117,6 +4152,11 @@ const App = {
                     sessionCookieB: this.scanState.scope.sessionCookieB || undefined,
                     authHeaderB: this.scanState.scope.authHeaderB || undefined,
                     openApiUrl: this.scanState.scope.openApiUrl || undefined,
+                    loginUrl: this.scanState.scope.loginUrl || undefined,
+                    loginUsername: this.scanState.scope.loginUsername || undefined,
+                    loginPassword: this.scanState.scope.loginPassword || undefined,
+                    loginUsernameField: this.scanState.scope.loginUsernameField || undefined,
+                    loginPasswordField: this.scanState.scope.loginPasswordField || undefined,
                 }),
                 session_cookie: this.scanState.scope.sessionCookie || undefined,
                 auth_token: this.scanState.scope.authHeader || undefined,
@@ -5559,10 +5599,16 @@ const App = {
                             </p>
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                 <button type="button" class="button button-primary" style="font-size:0.75rem; padding:6px 14px;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/view?type=executive&lang=en'), '_blank')">
-                                    English (PDF / View)
+                                    👁 View (EN)
                                 </button>
                                 <button type="button" class="button button-secondary" style="font-size:0.75rem; padding:6px 14px; border-color:#3b82f6; color:#2563eb;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/view?type=executive&lang=ar'), '_blank')">
-                                    🇸🇦 النسخة العربية (PDF / معاينة)
+                                    👁 معاينة (عربي)
+                                </button>
+                                <button type="button" class="button button-primary" style="font-size:0.75rem; padding:6px 14px; background:#dc2626; border-color:#dc2626;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/pdf?type=executive&lang=en'), '_blank')">
+                                    ⬇️ PDF (EN)
+                                </button>
+                                <button type="button" class="button button-primary" style="font-size:0.75rem; padding:6px 14px; background:#dc2626; border-color:#dc2626;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/pdf?type=executive&lang=ar'), '_blank')">
+                                    ⬇️ PDF (عربي)
                                 </button>
                             </div>
                         </div>
@@ -5578,10 +5624,16 @@ const App = {
                             </p>
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                 <button type="button" class="button button-primary" style="font-size:0.75rem; padding:6px 14px; background:#7c3aed; border-color:#7c3aed;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/view?type=technical&lang=en'), '_blank')">
-                                    English (PDF / View)
+                                    👁 View (EN)
                                 </button>
                                 <button type="button" class="button button-secondary" style="font-size:0.75rem; padding:6px 14px; border-color:#8b5cf6; color:#7c3aed;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/view?type=technical&lang=ar'), '_blank')">
-                                    🇸🇦 النسخة العربية (PDF / معاينة)
+                                    👁 معاينة (عربي)
+                                </button>
+                                <button type="button" class="button button-primary" style="font-size:0.75rem; padding:6px 14px; background:#dc2626; border-color:#dc2626;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/pdf?type=technical&lang=en'), '_blank')">
+                                    ⬇️ PDF (EN)
+                                </button>
+                                <button type="button" class="button button-primary" style="font-size:0.75rem; padding:6px 14px; background:#dc2626; border-color:#dc2626;" onclick="window.open(API.withToken('/api/reports/scan/' + ${targetScanId} + '/pdf?type=technical&lang=ar'), '_blank')">
+                                    ⬇️ PDF (عربي)
                                 </button>
                             </div>
                         </div>

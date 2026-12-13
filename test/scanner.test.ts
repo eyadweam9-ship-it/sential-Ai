@@ -11,6 +11,7 @@ import { normalizeCwe } from '../src/services/correlation.service';
 import { parseOpenApi } from '../src/scanner/site-map';
 import { fingerprint } from '../src/scanner/tech-fingerprint';
 import { SqliAuditorService, detectSqlError } from '../src/services/sqli-auditor.service';
+import { LoginService } from '../src/services/login.service';
 
 // Lets the gateway treat a 127.0.0.1 test server as if it were a live production site.
 process.env.SENTIAL_ALLOW_LOCAL_PRODUCTION = 'true';
@@ -210,4 +211,37 @@ test('recon crawls a clean site within scope and stays read-only on production',
     assert.equal(srv.hits.every((h) => h.startsWith('GET ') || h.startsWith('HEAD ')), true, 'no write requests on production');
     assert.equal(recon.coverage.stoppedReason, null);
   } finally { srv.close(); }
+});
+
+test('login form parser: finds the password form, CSRF token, field names and resolves the action', () => {
+  const html = `<!doctype html><html><body>
+    <form action="/search" method="get"><input name="q"></form>
+    <form action="/auth/login" method="post">
+      <input type="hidden" name="_csrf" value="tok-123">
+      <input type="email" name="email" placeholder="you@x.com">
+      <input type="password" name="pwd">
+      <button type="submit">Sign in</button>
+    </form>
+  </body></html>`;
+  const form = LoginService.extractLoginForm(html, 'https://site.test/login');
+  assert.ok(form, 'a login form should be found');
+  assert.equal(form!.method, 'POST');
+  assert.equal(form!.action, 'https://site.test/auth/login');
+  assert.equal(form!.passField, 'pwd');
+  assert.equal(form!.userField, 'email');
+  assert.equal(form!.hidden['_csrf'], 'tok-123');
+});
+
+test('login form parser: returns null when no password field exists', () => {
+  const html = '<form action="/go"><input name="q"><input type="text" name="name"></form>';
+  assert.equal(LoginService.extractLoginForm(html, 'https://site.test/'), null);
+});
+
+test('login form parser: falls back to the first text field when no obvious username name', () => {
+  const html = '<form action="" method="post"><input type="text" name="acctid"><input type="password" name="secret"></form>';
+  const form = LoginService.extractLoginForm(html, 'https://site.test/signin');
+  assert.ok(form);
+  assert.equal(form!.userField, 'acctid');
+  assert.equal(form!.passField, 'secret');
+  assert.equal(form!.action, 'https://site.test/signin'); // empty action posts to current URL
 });

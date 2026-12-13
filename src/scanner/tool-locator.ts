@@ -96,6 +96,30 @@ export const ToolLocator = {
     return resolve('zap-jar', () => findUnder(path.join(TOOLS_DIR, 'zap'), 'zap-2.17.1.jar', 2) || findUnder(path.join(TOOLS_DIR, 'zap'), 'zap.jar', 2));
   },
 
+  /**
+   * WPScan is a Ruby gem. We run it as `ruby <wpscan-stub> ...` because Node's spawn cannot launch the
+   * .bat/.cmd console script directly on Windows. Looks on PATH and in the standard C:\RubyNN-x64 dirs.
+   */
+  wpscan(): { ruby: string; script: string } | null {
+    const dirs: string[] = [];
+    for (const d of (process.env.PATH || process.env.Path || '').split(path.delimiter)) if (d) dirs.push(d);
+    if (process.platform === 'win32') {
+      for (const root of ['C:\\', process.env.SystemDrive ? `${process.env.SystemDrive}\\` : 'C:\\']) {
+        try {
+          for (const e of fs.readdirSync(root, { withFileTypes: true })) {
+            if (e.isDirectory() && /^Ruby\d/i.test(e.name)) dirs.push(path.join(root, e.name, 'bin'));
+          }
+        } catch { /* keep looking */ }
+      }
+    }
+    for (const d of dirs) {
+      const ruby = path.join(d, exe('ruby'));
+      const script = path.join(d, 'wpscan'); // RubyGems stub placed next to ruby.exe
+      try { if (fs.existsSync(ruby) && fs.existsSync(script)) return { ruby, script }; } catch { /* next */ }
+    }
+    return null;
+  },
+
   nucleiTemplates(): string | null {
     return resolve('nuclei-templates', () => {
       // Prefer the copy bundled under .tools; fall back to nuclei's default home location. A directory
