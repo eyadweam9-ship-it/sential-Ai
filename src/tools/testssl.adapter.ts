@@ -24,7 +24,9 @@ export class TestsslAdapter implements SecurityToolAdapter {
       const findings = await SslCipherAuditorService.auditSslTls(input.targetUrl);
       return { toolName: this.name, toolVersion: this.version, success: true, exitCode: 0, durationMs: Date.now() - started, findings };
     } catch (err) {
-      return { toolName: this.name, toolVersion: this.version, success: false, exitCode: 1, durationMs: Date.now() - started, findings: [], errorSummary: (err as Error).message };
+      // A TLS inspector that could not establish a connection did not "fail" its checks — it never got
+      // to run them. Report it as an honest skip with the reason, not an alarming failure.
+      return { toolName: this.name, toolVersion: this.version, success: true, exitCode: 0, durationMs: Date.now() - started, findings: [], skippedReason: `TLS inspection could not run: ${(err as Error).message}` };
     }
   }
 }

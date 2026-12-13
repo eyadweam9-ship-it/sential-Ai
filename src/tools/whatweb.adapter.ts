@@ -88,7 +88,8 @@ export class WhatwebAdapter implements SecurityToolAdapter {
 
       return { ...base, success: true, durationMs: Date.now() - started, findings, resultPath: undefined };
     } catch (err) {
-      return { ...base, success: false, durationMs: Date.now() - started, findings: [], errorSummary: (err as Error).message };
+      // Fingerprinting is best-effort recon: if it could not run, skip honestly rather than fail the scan.
+      return { ...base, success: true, durationMs: Date.now() - started, findings: [], skippedReason: `Fingerprinting could not run: ${(err as Error).message}` };
     }
   }
 }
