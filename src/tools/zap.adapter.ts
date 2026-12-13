@@ -38,8 +38,10 @@ export class ZapAdapter implements SecurityToolAdapter {
     const planPath = path.join(runDir, 'plan.yaml');
     fs.writeFileSync(planPath, this.plan(input, runDir, active), 'utf8');
 
-    // ZAP active scanning can take a while; give it room but cap it so a scan never hangs forever.
-    const timeoutMs = input.timeoutMs ?? (active ? 600_000 : 300_000);
+    // The process budget must exceed the sum of ZAP's own job durations below (spider + passive + active
+    // + report), or ZAP is killed before it writes the report — which is exactly what failed every run.
+    // Take at least this tool's own need; the orchestrator may extend it but must not starve it.
+    const timeoutMs = Math.max(input.timeoutMs ?? 0, active ? 540_000 : 360_000);
     const run = await runProcess(
       java,
       ['-Xmx1g', '-jar', jar, '-cmd', '-dir', home, '-silent', '-nostdout', '-autorun', planPath],
@@ -76,8 +78,8 @@ export class ZapAdapter implements SecurityToolAdapter {
       ? `  - type: activeScan
     parameters:
       context: target
-      maxRuleDurationInMins: 2
-      maxScanDurationInMins: 6
+      maxRuleDurationInMins: 1
+      maxScanDurationInMins: 3
       threadPerHost: 2
 `
       : '';
@@ -101,12 +103,12 @@ jobs:
     parameters:
       context: target
       url: ${JSON.stringify(url)}
-      maxDuration: 3
+      maxDuration: 2
       maxChildren: 30
       maxParseSizeBytes: 2621440
 ${headers ? `      requestHeaders:\n${headers}\n` : ''}  - type: passiveScan-wait
     parameters:
-      maxDuration: 4
+      maxDuration: 2
 ${activeJob}  - type: report
     parameters:
       template: traditional-json

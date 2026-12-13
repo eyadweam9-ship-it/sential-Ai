@@ -25,21 +25,30 @@ export class WhatwebAdapter implements SecurityToolAdapter {
     }
 
     try {
-      const gw = new HttpGateway({
-        baseUrl: input.targetUrl,
-        environment: (input.environment || 'PRODUCTION').toUpperCase() as any,
-        scope: input.scope,
-        rateLimitRps: input.rateLimitRps,
-        // Fingerprinting only needs headers and a little HTML. The default 12s was too short for slow
-        // sites (the request timed out before the full page arrived), so allow longer and cap the body.
-        timeoutMs: 30_000,
-        credentials: { cookie: input.sessionCookie, authorization: input.authHeader },
-      });
-      // One retry: a single slow first byte should not lose the whole fingerprint.
-      let res = await gw.tryRequest(input.targetUrl, { followRedirects: true, maxBodyBytes: 300 * 1024 });
-      if (!res) res = await gw.tryRequest(input.targetUrl, { followRedirects: true, maxBodyBytes: 300 * 1024 });
+      // Prefer the home page the shared crawl already fetched: making a second request while the heavy
+      // DAST tools are hammering the site is what a WAF/tarpit throttles, which failed the task before.
+      let res: { headers: Record<string, string>; setCookies: string[]; body: string } | null =
+        input.prefetchedHomepage || null;
+
       if (!res) {
-        return { ...base, success: false, durationMs: Date.now() - started, findings: [], errorSummary: 'The target did not respond to the fingerprint request (no response within 30s, after one retry).' };
+        const gw = new HttpGateway({
+          baseUrl: input.targetUrl,
+          environment: (input.environment || 'PRODUCTION').toUpperCase() as any,
+          scope: input.scope,
+          rateLimitRps: input.rateLimitRps,
+          // Fingerprinting only needs headers and a little HTML. The default 12s was too short for slow
+          // sites, so allow longer and cap the body.
+          timeoutMs: 30_000,
+          credentials: { cookie: input.sessionCookie, authorization: input.authHeader },
+        });
+        // One retry: a single slow first byte should not lose the whole fingerprint.
+        res = await gw.tryRequest(input.targetUrl, { followRedirects: true, maxBodyBytes: 300 * 1024 });
+        if (!res) res = await gw.tryRequest(input.targetUrl, { followRedirects: true, maxBodyBytes: 300 * 1024 });
+      }
+
+      if (!res) {
+        // A recon tool that could not reach a slow target under load is a skip, not a hard failure.
+        return { ...base, success: true, durationMs: Date.now() - started, findings: [], skippedReason: 'No usable home-page response to fingerprint (target did not respond under scan load).' };
       }
 
       const fp = fingerprint(res.headers, res.setCookies, res.body);

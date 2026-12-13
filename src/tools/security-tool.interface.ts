@@ -26,6 +26,9 @@ export interface ToolInput {
   discoveredUrls?: string[];
   /** URL or local path of an OpenAPI/Swagger description supplied by the user. */
   openApiUrl?: string;
+  /** The home page response already fetched by the shared crawl, reused by the fingerprinter so it
+   *  does not make a second request that a site under scan load may throttle. */
+  prefetchedHomepage?: { url: string; headers: Record<string, string>; setCookies: string[]; body: string };
 }
 
 export interface RawToolFinding {

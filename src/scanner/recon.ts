@@ -7,6 +7,9 @@ export interface ReconResult {
   urls: string[];
   /** HTML bodies of the pages that returned markup, for the form/XSS auditors. */
   htmlContents: string[];
+  /** The home page's response (headers, cookies, body) so tools like the fingerprinter can reuse it
+   *  instead of making a second request that a site under scan load may throttle. */
+  homepage?: { url: string; headers: Record<string, string>; setCookies: string[]; body: string };
   /** A plain-language account of what was reached and what was left out. */
   coverage: {
     pagesVisited: number;
@@ -67,9 +70,18 @@ export async function reconTarget(baseUrl: string, options: ReconOptions): Promi
     urls.add(url);
   }
 
+  // Capture the home page response (prefer the exact base URL, else the first HTML page we saw) so the
+  // fingerprinter can reuse it without a second, throttle-prone request.
+  let homepage: ReconResult['homepage'];
+  const baseResp = map.responses.get(baseUrl) || [...map.responses.values()].find((r) => r.contentType.includes('html') && r.body);
+  if (baseResp) {
+    homepage = { url: baseResp.url, headers: baseResp.headers, setCookies: baseResp.setCookies, body: baseResp.body };
+  }
+
   return {
     urls: [...urls],
     htmlContents,
+    homepage,
     coverage: {
       pagesVisited: map.pages.length,
       inputsFound: map.inputs.length,
