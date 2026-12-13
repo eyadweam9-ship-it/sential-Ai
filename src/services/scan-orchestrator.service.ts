@@ -544,7 +544,8 @@ export async function orchestrateScan(scanId: number): Promise<void> {
                 discoveredHtml,
                 sessionCookie,
                 authHeader,
-                isProd
+                isProd,
+                auditGateway
               );
               if (formFindings.length > 0) {
                 await normalizeAndSaveFindings(scanId, 'FORM_XSS_FUZZER', formFindings);
@@ -567,7 +568,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           // 8. Server-Side Template Injection (SSTI) — injects payloads, so staging/dev only.
           if (!isProd) {
             try {
-              const sstiFindings = await SstiAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd);
+              const sstiFindings = await SstiAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd, auditGateway);
               if (sstiFindings.length > 0) {
                 await normalizeAndSaveFindings(scanId, 'SSTI_AUDITOR', sstiFindings);
               }
@@ -651,19 +652,19 @@ export async function orchestrateScan(scanId: number): Promise<void> {
       }
     }
 
-    // Step F: Hybrid AI Security Auditor & Deep Reasoning Engine
+    // Step F: Deep Code Reasoning — AST + heuristic rules (with an optional LLM layer, see AIReasoningService)
     if (effectiveSourcePath && fs.existsSync(effectiveSourcePath)) {
       await updateScanProgress(
         scanId,
         91,
-        'AI Security Auditor',
-        'Running hybrid AST & deep semantic reasoning for BOLA, Race Conditions, and business logic flaws...'
+        'Deep Code Reasoning',
+        'Running AST + heuristic reasoning for BOLA, race conditions and business-logic flaws (optional LLM layer if configured)...'
       );
       try {
         const aiReasoningFindings = await AIReasoningService.analyze(effectiveSourcePath);
         if (aiReasoningFindings.length > 0) {
-          console.log(`[ScanOrchestrator] AI Deep Reasoning identified ${aiReasoningFindings.length} business logic & concurrency findings.`);
-          await normalizeAndSaveFindings(scanId, 'AI_SECURITY_AUDITOR', aiReasoningFindings);
+          console.log(`[ScanOrchestrator] Deep Code Reasoning identified ${aiReasoningFindings.length} business logic & concurrency findings.`);
+          await normalizeAndSaveFindings(scanId, 'DEEP_CODE_REASONING', aiReasoningFindings);
         }
       } catch (aiErr) {
         console.warn('[ScanOrchestrator] AI reasoning layer notice:', (aiErr as Error).message);

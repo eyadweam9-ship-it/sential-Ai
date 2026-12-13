@@ -76,7 +76,9 @@ export async function analyzeFindingWithAI(
     data: {
       scanId,
       findingId,
-      model: 'SentinelAI-SecAudit-Pro',
+      // Honest label: this analysis is produced by a deterministic rule/heuristic engine, not a large
+      // language model. (An optional LLM layer exists in ai-reasoning and only runs when an API key is set.)
+      model: 'sentinelai-rule-engine-v2 (deterministic, no LLM)',
       summary: analysis.summary,
       technicalDetails: analysis.technicalDetails,
       impact: analysis.impact,

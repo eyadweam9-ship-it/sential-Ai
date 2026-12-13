@@ -144,3 +144,62 @@ rules:
           - pattern: $ST.executeQuery($A + $B)
           - pattern: $ST.execute($A + $B)
           - pattern: $ST.executeUpdate($A + $B)
+
+  - id: sential-java-unsafe-deserialization
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Reading objects with ObjectInputStream from untrusted data enables deserialisation attacks and
+      remote code execution. Avoid native Java serialisation for untrusted input, or apply a strict
+      allowlist filter (ObjectInputFilter).
+    metadata:
+      cwe: "CWE-502"
+      category: security
+    patterns:
+      - pattern: new ObjectInputStream(...)
+
+  # ---------------- Python (deserialisation) ----------------
+  - id: sential-py-yaml-unsafe-load
+    languages: [python]
+    severity: ERROR
+    message: >-
+      yaml.load without a safe loader can construct arbitrary Python objects from untrusted YAML,
+      leading to code execution. Use yaml.safe_load instead.
+    metadata:
+      cwe: "CWE-502"
+      category: security
+    patterns:
+      - pattern: yaml.load($X)
+      - pattern-not: yaml.load($X, Loader=yaml.SafeLoader)
+      - pattern-not: yaml.load($X, yaml.SafeLoader)
+
+  - id: sential-py-pickle-loads
+    languages: [python]
+    severity: ERROR
+    message: >-
+      pickle executes arbitrary code while deserialising. Never unpickle untrusted data; exchange data
+      as JSON instead.
+    metadata:
+      cwe: "CWE-502"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: pickle.loads(...)
+          - pattern: pickle.load(...)
+
+  # ---------------- PHP (deserialisation) ----------------
+  - id: sential-php-unserialize-user-input
+    languages: [php]
+    severity: ERROR
+    message: >-
+      unserialize() on request data enables PHP object injection and possible code execution. Use
+      json_decode for untrusted input.
+    metadata:
+      cwe: "CWE-502"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: unserialize($_GET[...])
+          - pattern: unserialize($_POST[...])
+          - pattern: unserialize($_REQUEST[...])
+          - pattern: unserialize($_COOKIE[...])

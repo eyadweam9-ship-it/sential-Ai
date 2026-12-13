@@ -94,3 +94,78 @@ rules:
           $APP = express()
           ...
           $APP.use(helmet(...))
+
+  - id: sential-ssrf-user-controlled-request
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A server-side HTTP request is sent to a URL taken from request input. Without a host allowlist
+      this is SSRF: an attacker can reach internal services or cloud metadata (169.254.169.254).
+      Validate the destination host against an allowlist before requesting it.
+    metadata:
+      cwe: "CWE-918"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: axios.get(req.$SRC.$P, ...)
+          - pattern: axios(req.$SRC.$P, ...)
+          - pattern: fetch(req.$SRC.$P, ...)
+          - pattern: $H.get(req.$SRC.$P, ...)
+          - pattern: $H.request(req.$SRC.$P, ...)
+
+  - id: sential-weak-hash-algorithm
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A broken hash algorithm (MD5 or SHA-1) is used. These are unsafe for signatures, integrity or
+      passwords. Use SHA-256 or stronger, and bcrypt/scrypt/argon2 for passwords.
+    metadata:
+      cwe: "CWE-327"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $C.createHash("md5")
+          - pattern: $C.createHash("sha1")
+
+  - id: sential-open-redirect
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      An HTTP redirect target comes directly from request input. This is an open redirect, commonly
+      abused for phishing. Redirect only to an allowlisted path, or validate the destination.
+    metadata:
+      cwe: "CWE-601"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $RES.redirect(req.query.$P)
+          - pattern: $RES.redirect(req.body.$P)
+          - pattern: $RES.redirect(req.params.$P)
+
+  - id: sential-insecure-cookie-flags
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A cookie is set with httpOnly or secure explicitly disabled. Session cookies should be httpOnly
+      and secure so they are not readable by scripts or sent over plain HTTP.
+    metadata:
+      cwe: "CWE-1004"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: "$RES.cookie($N, $V, {..., httpOnly: false, ...})"
+          - pattern: "$RES.cookie($N, $V, {..., secure: false, ...})"
+
+  - id: sential-nosql-query-from-request-body
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A MongoDB query is built from the raw request body. An attacker can inject operators such as
+      $ne or $gt to bypass authentication or filters. Cast inputs to the expected type and validate.
+    metadata:
+      cwe: "CWE-943"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $COLL.find(req.body)
+          - pattern: $COLL.findOne(req.body)

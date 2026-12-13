@@ -1,4 +1,5 @@
 import { RawToolFinding } from '../tools/security-tool.interface';
+import { HttpGateway } from '../scanner/http-gateway';
 
 /**
  * SstiAuditorService
@@ -17,7 +18,8 @@ export class SstiAuditorService {
     discoveredUrls: string[],
     sessionCookie?: string,
     authHeader?: string,
-    isProd = false
+    isProd = false,
+    gateway?: HttpGateway
   ): Promise<RawToolFinding[]> {
     const findings: RawToolFinding[] = [];
     const testedEndpoints = new Set<string>();
@@ -28,6 +30,17 @@ export class SstiAuditorService {
     if (sessionCookie) headers['Cookie'] = sessionCookie;
     if (authHeader) headers['Authorization'] = authHeader;
     if (isProd) headers['X-Sential-Security-Scan'] = 'Authorized-Audit-Engine';
+
+    // Route every request through the safe gateway when one is provided (scope allowlist, rate limiting,
+    // production read-only, metadata/private-IP blocking); fall back to plain fetch only when it is not.
+    const fetchText = async (url: string): Promise<string | null> => {
+      if (gateway) {
+        const res = await gateway.tryRequest(url, { method: 'GET', headers, followRedirects: true });
+        return res ? res.body : null;
+      }
+      const r = await fetch(url, { headers, signal: AbortSignal.timeout(5000) });
+      return r.text();
+    };
 
     // 1. Collect target URLs with parameters
     const targets: Array<{ url: string; param: string }> = [];
@@ -58,21 +71,16 @@ export class SstiAuditorService {
 
       try {
         // Baseline check: verify '49' isn't already statically present in response
-        const baseRes = await fetch(target.url, { headers, signal: AbortSignal.timeout(4000) });
-        const baseText = await baseRes.text();
+        const baseText = await fetchText(target.url);
+        if (baseText === null) continue;
         const baseHadResult = baseText.includes('49');
 
         for (const probe of this.PROBES) {
           const testUrl = new URL(target.url);
           testUrl.searchParams.set(target.param, probe.payload);
 
-          const response = await fetch(testUrl.toString(), {
-            method: 'GET',
-            headers,
-            signal: AbortSignal.timeout(5000),
-          });
-
-          const resText = await response.text();
+          const resText = await fetchText(testUrl.toString());
+          if (resText === null) continue;
 
           // Condition: The evaluated '49' must be present, the raw probe payload string is NOT literally reflected,
           // and the baseline response did not already have '49' in that position.

@@ -1,4 +1,5 @@
 import { RawToolFinding } from '../tools/security-tool.interface';
+import { HttpGateway } from '../scanner/http-gateway';
 
 interface DiscoveredForm {
   action: string;
@@ -80,7 +81,8 @@ export class FormFuzzerService {
     htmlContents: string[],
     sessionCookie?: string,
     authHeader?: string,
-    isProd = false
+    isProd = false,
+    gateway?: HttpGateway
   ): Promise<RawToolFinding[]> {
     const findings: RawToolFinding[] = [];
     const testedKeys = new Set<string>();
@@ -92,6 +94,25 @@ export class FormFuzzerService {
     if (sessionCookie) headers['Cookie'] = sessionCookie;
     if (authHeader) headers['Authorization'] = authHeader;
     if (isProd) headers['X-Sential-Security-Scan'] = 'Authorized-Audit-Engine';
+
+    // Route every probe through the safe gateway when provided (scope allowlist, rate limiting,
+    // production read-only — so a POST is blocked on prod — and metadata/private-IP blocking). Fall back
+    // to plain fetch only when no gateway is supplied.
+    const sendReq = async (
+      url: string,
+      method: 'GET' | 'POST',
+      body?: string
+    ): Promise<{ status: number; body: string } | null> => {
+      const reqHeaders = method === 'POST'
+        ? { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' }
+        : headers;
+      if (gateway) {
+        const res = await gateway.tryRequest(url, { method, headers: reqHeaders, body, followRedirects: true });
+        return res ? { status: res.status, body: res.body } : null;
+      }
+      const r = await fetch(url, { method, headers: reqHeaders, body, signal: AbortSignal.timeout(5000) });
+      return { status: r.status, body: await r.text() };
+    };
 
     // 1. Gather all forms from HTML content
     const allForms: DiscoveredForm[] = [];
@@ -143,26 +164,19 @@ export class FormFuzzerService {
             }
             rawRequest = `POST ${form.action} HTTP/1.1\nContent-Type: application/x-www-form-urlencoded\n\n${formData.toString()}`;
 
-            const response = await fetch(form.action, {
-              method: 'POST',
-              headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' },
-              body: formData.toString(),
-              signal: AbortSignal.timeout(5000),
-            });
+            const response = await sendReq(form.action, 'POST', formData.toString());
+            if (!response) continue;
             resStatus = response.status;
-            resText = await response.text();
+            resText = response.body;
           } else {
             const target = new URL(form.action);
             target.searchParams.set(input.name, this.CANARY);
             rawRequest = `GET ${target.toString()} HTTP/1.1`;
 
-            const response = await fetch(target.toString(), {
-              method: 'GET',
-              headers,
-              signal: AbortSignal.timeout(5000),
-            });
+            const response = await sendReq(target.toString(), 'GET');
+            if (!response) continue;
             resStatus = response.status;
-            resText = await response.text();
+            resText = response.body;
           }
 
           // Check if canary is reflected without escaping
@@ -202,13 +216,10 @@ export class FormFuzzerService {
         u.searchParams.set(target.param, this.CANARY);
         const rawRequest = `GET ${u.toString()} HTTP/1.1`;
 
-        const response = await fetch(u.toString(), {
-          method: 'GET',
-          headers,
-          signal: AbortSignal.timeout(5000),
-        });
+        const response = await sendReq(u.toString(), 'GET');
+        if (!response) continue;
 
-        const resText = await response.text();
+        const resText = response.body;
         if (resText.includes(this.UNESCAPED_MARKER)) {
           const idx = resText.indexOf(this.UNESCAPED_MARKER);
           const snippet = resText.substring(Math.max(0, idx - 40), Math.min(resText.length, idx + 80));

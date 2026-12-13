@@ -13,10 +13,13 @@ export interface SuspiciousCodeBlock {
 }
 
 /**
- * Hybrid AI Security Auditor & Deep Reasoning Engine
- * Stage 1: Fast AST / Code Block Extractor for complex business logic, auth, and data-sinks.
- * Stage 2: Deep Semantic Reasoning & Local / Remote LLM Auditor.
- * Understands business logic (BOLA/IDOR), race conditions (TOCTOU), NoSQL bypasses, and ReDoS.
+ * Deep Code Reasoning Engine.
+ * Stage 1: Fast AST / code-block extractor for complex business logic, auth and data sinks.
+ * Stage 2: Deterministic heuristic rules over those blocks (business logic BOLA/IDOR, race conditions
+ *          / TOCTOU, NoSQL bypasses, ReDoS). This stage is NOT an LLM — it is pattern/rule based.
+ * Stage 3 (optional): a local/remote LLM augmentation that runs ONLY when an API key is configured
+ *          (OPENAI_API_KEY / GEMINI_API_KEY / LOCAL_LLM_URL); with no key the engine is fully
+ *          deterministic. Findings from the LLM path are labelled as such in their evidence.
  */
 export class AIReasoningService {
   /**
