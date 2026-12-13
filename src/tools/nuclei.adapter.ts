@@ -81,7 +81,9 @@ export class NucleiAdapter implements SecurityToolAdapter {
     const configDir = path.join(resultsDir, 'config');
     try { fs.mkdirSync(configDir, { recursive: true }); } catch { /* best effort */ }
 
-    const timeoutMs = Math.min(input.timeoutMs ?? 180_000, input.environment === 'PRODUCTION' ? 240_000 : 420_000);
+    // Safety net only: Nuclei finishes naturally once it has run its templates over every target. We
+    // do not cap that; this timeout just kills a genuinely stuck process (never below an hour).
+    const timeoutMs = Math.max(input.timeoutMs ?? 0, 3_600_000);
     const run = await runProcess(bin, args, {
       timeoutMs,
       env: { HOME: os.tmpdir(), NUCLEI_CONFIG_DIR: configDir },

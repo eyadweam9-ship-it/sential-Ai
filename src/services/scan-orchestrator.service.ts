@@ -264,10 +264,10 @@ export async function orchestrateScan(scanId: number): Promise<void> {
       sourcePath: effectiveSourcePath,
       scope: parsedScope,
       rateLimitRps,
-      // Per-tool process budget. The heavy DAST scanners (ZAP spider+active scan, Nuclei template
-      // sweep) cannot finish a real site in 60s — the old value timed them out every run. Give them a
-      // realistic ceiling; each adapter still applies its own, smaller cap, and fast tools finish early.
-      timeoutMs: isProd ? 240_000 : 300_000,
+      // This is a SAFETY NET, not a scan budget: tools run to their own natural completion and are only
+      // killed if they genuinely hang. Each tool bounds its own work gracefully (e.g. ZAP stops a job and
+      // still writes its report); this one hour only guards against a process that never returns.
+      timeoutMs: 3_600_000,
       sessionCookie,
       authHeader,
       sessionCookieB,
