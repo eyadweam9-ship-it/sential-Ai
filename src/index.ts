@@ -159,13 +159,14 @@ app.use('/api/admin', adminRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/projects', projectsRouter);
 app.use('/api/authorization', authorizationRouter);
+// The scan router is mounted once. It used to be mounted three times (/api/scans, /api/scan and
+// bare /api), which made every scan route reachable under several paths and let its login guard
+// answer for unrelated /api paths.
 app.use('/api/scans', scanRouter);
-app.use('/api/scan', scanRouter);
 app.use('/api/findings', findingsRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/threat-intel', threatIntelRouter);
 app.use('/api/ai', aiChatRouter);
-app.use('/api', scanRouter);
 
 // Keepalive timer for persistent server process
 setInterval(() => {}, 60000);

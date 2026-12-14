@@ -15,9 +15,33 @@ import {
   extractHostname,
 } from '../services/authorization.service';
 import { prisma } from '../config/db';
-import { requireAdminAuth } from '../middlewares/auth.middleware';
+import { requireAdminAuth, requireAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
 
 export const authorizationRouter = Router();
+
+/**
+ * GET /api/authorization/template
+ * Printable blank authorization letter. Public: it contains no data, and it is opened as a plain
+ * link in a new tab. Declared before the login guard below on purpose.
+ */
+authorizationRouter.get('/template', (req: Request, res: Response): void => {
+  const targetUrl = (req.query.targetUrl as string) || 'https://example.com';
+  const operatorName = (req.query.operatorName as string) || 'Security Assessor';
+  const orgName = (req.query.orgName as string) || 'Authorized Organization';
+
+  const html = generatePrintableAuthorizationTemplateHtml(targetUrl, operatorName, orgName);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(html);
+});
+
+// Everything else needs a logged-in user: these routes create targets and change whether a
+// domain may be scanned.
+authorizationRouter.use(requireAuth);
+
+function currentUser(req: Request) {
+  const user = (req as AuthenticatedRequest).user!;
+  return { id: user.id, isAdmin: (user.role || '').toUpperCase() === 'ADMIN' };
+}
 
 // Ensure upload directory exists
 const uploadDir = path.join(process.cwd(), 'uploads', 'authorizations');
@@ -52,19 +76,24 @@ const letterUpload = multer({
 });
 
 /**
- * Helper to resolve targetId from targetUrl or ID
+ * Resolves a target the caller owns (an admin may act on any), from its id or its URL.
+ * Returns null for a target that does not exist or belongs to someone else, so the two look the same.
  */
-async function resolveTargetId(targetId?: any, targetUrl?: string): Promise<number | null> {
+async function resolveTargetId(req: Request, targetId?: any, targetUrl?: string): Promise<number | null> {
+  const user = currentUser(req);
+  const ownerFilter = user.isAdmin ? {} : { project: { userId: user.id } };
   if (targetId && !isNaN(Number(targetId))) {
-    return Number(targetId);
+    const t = await prisma.target.findFirst({ where: { id: Number(targetId), ...ownerFilter } });
+    return t ? t.id : null;
   }
   if (targetUrl) {
     const host = extractHostname(targetUrl);
-    const target = await prisma.target.findFirst({
-      where: { url: { contains: host } },
+    const rows = await prisma.target.findMany({
+      where: { url: { contains: host }, ...ownerFilter },
       orderBy: { id: 'desc' },
     });
-    if (target) return target.id;
+    const t = rows.find((r) => extractHostname(r.url) === host);
+    if (t) return t.id;
   }
   return null;
 }
@@ -79,13 +108,13 @@ async function resolveTargetId(targetId?: any, targetUrl?: string): Promise<numb
  */
 authorizationRouter.post('/dns/challenge', async (req: Request, res: Response): Promise<void> => {
   try {
-    const { targetUrl, userId } = req.body;
+    const { targetUrl } = req.body;
     if (!targetUrl || typeof targetUrl !== 'string') {
       res.status(400).json({ success: false, error: 'Target URL is required.' });
       return;
     }
 
-    const challenge = await createDnsChallenge(targetUrl.trim(), userId ? Number(userId) : undefined);
+    const challenge = await createDnsChallenge(targetUrl.trim(), currentUser(req).id);
     res.status(200).json(challenge);
   } catch (error) {
     console.error('DNS challenge creation error:', error);
@@ -99,8 +128,8 @@ authorizationRouter.post('/dns/challenge', async (req: Request, res: Response): 
  */
 authorizationRouter.post('/dns/verify', async (req: Request, res: Response): Promise<void> => {
   try {
-    const { targetId, targetUrl, customToken } = req.body;
-    const resolvedId = await resolveTargetId(targetId, targetUrl);
+    const { targetId, targetUrl } = req.body;
+    const resolvedId = await resolveTargetId(req, targetId, targetUrl);
 
     if (!resolvedId) {
       res.status(400).json({
@@ -111,7 +140,7 @@ authorizationRouter.post('/dns/verify', async (req: Request, res: Response): Pro
       return;
     }
 
-    const result = await verifyDnsChallenge(resolvedId, customToken);
+    const result = await verifyDnsChallenge(resolvedId);
     res.status(200).json(result);
   } catch (error) {
     console.error('DNS verify error:', error);
@@ -129,13 +158,13 @@ authorizationRouter.post('/dns/verify', async (req: Request, res: Response): Pro
  */
 authorizationRouter.post('/file/challenge', async (req: Request, res: Response): Promise<void> => {
   try {
-    const { targetUrl, userId } = req.body;
+    const { targetUrl } = req.body;
     if (!targetUrl || typeof targetUrl !== 'string') {
       res.status(400).json({ success: false, error: 'Target URL is required.' });
       return;
     }
 
-    const challenge = await createFileChallenge(targetUrl.trim(), userId ? Number(userId) : undefined);
+    const challenge = await createFileChallenge(targetUrl.trim(), currentUser(req).id);
     res.status(200).json(challenge);
   } catch (error) {
     console.error('File challenge creation error:', error);
@@ -153,8 +182,9 @@ authorizationRouter.get('/file/download/:id', async (req: Request, res: Response
     const verification = await prisma.authorizationVerification.findUnique({
       where: { id: verificationId },
     });
+    const owned = verification ? await resolveTargetId(req, verification.targetId) : null;
 
-    if (!verification || !verification.fileName || !verification.fileContent) {
+    if (!verification || !owned || !verification.fileName || !verification.fileContent) {
       res.status(404).send('Verification file not found or expired.');
       return;
     }
@@ -175,7 +205,7 @@ authorizationRouter.get('/file/download/:id', async (req: Request, res: Response
 authorizationRouter.post('/file/verify', async (req: Request, res: Response): Promise<void> => {
   try {
     const { targetId, targetUrl } = req.body;
-    const resolvedId = await resolveTargetId(targetId, targetUrl);
+    const resolvedId = await resolveTargetId(req, targetId, targetUrl);
 
     if (!resolvedId) {
       res.status(400).json({
@@ -199,20 +229,6 @@ authorizationRouter.post('/file/verify', async (req: Request, res: Response): Pr
 // ==========================================
 
 /**
- * GET /api/authorization/template
- * Generate printable 2-page HTML template matching user's exact specification
- */
-authorizationRouter.get('/template', (req: Request, res: Response): void => {
-  const targetUrl = (req.query.targetUrl as string) || 'https://example.com';
-  const operatorName = (req.query.operatorName as string) || 'Security Assessor';
-  const orgName = (req.query.orgName as string) || 'Authorized Organization';
-
-  const html = generatePrintableAuthorizationTemplateHtml(targetUrl, operatorName, orgName);
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.send(html);
-});
-
-/**
  * POST /api/authorization/letter/submit
  * Upload signed authorization letter document & metadata for admin review
  */
@@ -221,7 +237,7 @@ authorizationRouter.post(
   letterUpload.single('letterFile'),
   async (req: Request, res: Response): Promise<void> => {
     try {
-      const { targetId, targetUrl, ownerName, ownerTitle, scopeJson, userId } = req.body;
+      const { targetId, targetUrl, ownerName, ownerTitle, scopeJson } = req.body;
 
       if (!req.file) {
         res.status(400).json({
@@ -240,12 +256,12 @@ authorizationRouter.post(
       }
 
       const relativeUrl = `/uploads/authorizations/${req.file.filename}`;
-      const resolvedId = (await resolveTargetId(targetId, targetUrl)) || 0;
+      const resolvedId = (await resolveTargetId(req, targetId, targetUrl)) || 0;
 
       const result = await submitWrittenAuthorization({
         targetId: resolvedId,
         targetUrl: targetUrl || '',
-        userId: userId ? Number(userId) : undefined,
+        userId: currentUser(req).id,
         ownerName: (ownerName && ownerName.trim()) || 'Authorized Property Owner',
         ownerTitle: (ownerTitle && ownerTitle.trim()) || 'Authorized Signatory',
         letterFileUrl: relativeUrl,
@@ -266,8 +282,8 @@ authorizationRouter.post(
  */
 authorizationRouter.get('/status/:targetId', async (req: Request, res: Response): Promise<void> => {
   try {
-    const targetId = Number(req.params.targetId);
-    const target = await prisma.target.findUnique({
+    const targetId = await resolveTargetId(req, req.params.targetId);
+    const target = targetId === null ? null : await prisma.target.findUnique({
       where: { id: targetId },
       include: {
         authorizations: {
@@ -319,7 +335,7 @@ authorizationRouter.post('/check-gate', async (req: Request, res: Response): Pro
       return;
     }
 
-    const check = await checkAuthorizationGate(targetUrl, environment);
+    const check = await checkAuthorizationGate(targetUrl, environment, currentUser(req).id);
     res.status(200).json({ success: true, ...check });
   } catch (error) {
     console.error('Check authorization gate error:', error);

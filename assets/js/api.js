@@ -323,15 +323,15 @@ const API = {
     },
 
     async updateFindingStatus(findingId, status) {
-        return await this.request('findings/update-status', {
+        return await this.request(`findings/${encodeURIComponent(findingId)}/status`, {
             method: 'POST',
-            body: JSON.stringify({ finding_id: findingId, status })
+            body: JSON.stringify({ status: String(status || '').toUpperCase() })
         });
     },
 
     // Reports
     async getReport() {
-        return await this.request('reports/assessment');
+        return await this.request('scans/reports/assessment');
     },
 
     // Admin

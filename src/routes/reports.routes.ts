@@ -9,6 +9,23 @@ import { requireAuth, AuthenticatedRequest } from '../middlewares/auth.middlewar
 
 export const reportsRouter = Router();
 
+/** True (after sending 404) when the scan is missing or belongs to another user; admins see all. */
+async function denyUnlessOwnsScan(req: AuthenticatedRequest, res: Response, scanId: number): Promise<boolean> {
+  const user = req.user!;
+  const isAdmin = (user.role || '').toUpperCase() === 'ADMIN';
+  const found = Number.isSafeInteger(scanId) && scanId > 0
+    ? await prisma.scan.findFirst({
+        where: { id: scanId, ...(isAdmin ? {} : { target: { project: { userId: user.id } } }) },
+        select: { id: true },
+      })
+    : null;
+  if (!found) {
+    res.status(404).json({ success: false, error: 'Scan not found.' });
+    return true;
+  }
+  return false;
+}
+
 // Reports expose scan results: a logged-in user is required (Bearer header or ?token= for new-tab views)
 reportsRouter.use(requireAuth);
 
@@ -164,6 +181,7 @@ reportsRouter.get('/scan/:scanId/view', async (req: AuthenticatedRequest, res: R
     const scanId = Number(req.params.scanId);
     const type = (req.query.type as string) === 'technical' ? 'technical' : 'executive';
     const lang = (req.query.lang as string) === 'ar' ? 'ar' : 'en';
+    if (await denyUnlessOwnsScan(req, res, scanId)) return;
 
     const reportData = await generateScanReport(scanId);
     const html = type === 'technical'
@@ -187,6 +205,7 @@ reportsRouter.get('/scan/:scanId/pdf', async (req: AuthenticatedRequest, res: Re
     const scanId = Number(req.params.scanId);
     const type = (req.query.type as string) === 'technical' ? 'technical' : 'executive';
     const lang = (req.query.lang as string) === 'ar' ? 'ar' : 'en';
+    if (await denyUnlessOwnsScan(req, res, scanId)) return;
 
     if (!PdfExportService.isAvailable()) {
       res.status(503).json({

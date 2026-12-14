@@ -3005,9 +3005,11 @@ const App = {
 
     copyDnsRecord(type, btnEl) {
         const challenge = this.scanState.authData.dnsChallenge;
-        const textToCopy = type === 'name'
-            ? (challenge?.recordName || `_sentinel-challenge.${(this.scanState.url || 'example.com').replace(/^https?:\/\//i, '').split('/')[0]}`)
-            : (challenge?.recordValue || 'sential-verify=ns_9d4f2a7c');
+        if (!challenge) {
+            showToast('The DNS challenge is still being generated, please wait...', 'info');
+            return;
+        }
+        const textToCopy = type === 'name' ? challenge.recordName : challenge.recordValue;
 
         this.copyText(textToCopy, btnEl, type === 'name' ? 'Record host' : 'Record value');
     },
@@ -3065,7 +3067,7 @@ const App = {
             showToast('Verification file challenge is generating, please wait...', 'info');
             return;
         }
-        window.open(challenge.downloadUrl, '_blank');
+        window.open(API.withToken(challenge.downloadUrl), '_blank');
         showToast(`Downloading "${challenge.fileName}"... Place it under ${challenge.filePath}`, 'success');
     },
 
@@ -3465,15 +3467,16 @@ const App = {
         const isNeedsChanges = auth.status === 'NEEDS_CHANGES';
         const isFailed = auth.status === 'FAILED' || auth.status === 'REJECTED';
 
+        // Until the server returns the real challenge, show that it is loading — never an invented token.
         const dnsChal = auth.dnsChallenge || {
             recordName: `_sentinel-challenge.${hostname}`,
-            recordValue: `sential-verify=ns_${(hostname.length * 13).toString(16)}8f4d9a`
+            recordValue: 'Generating…'
         };
 
         const fileChal = auth.fileChallenge || {
-            fileName: `sentinel-verification-${hostname.slice(0, 4)}.txt`,
-            filePath: `/.well-known/sentinel-verification-${hostname.slice(0, 4)}.txt`,
-            downloadUrl: `/api/authorization/file/download/${auth.targetId || 1}`
+            fileName: 'Generating…',
+            filePath: 'Generating…',
+            downloadUrl: ''
         };
 
         return `
@@ -5443,13 +5446,13 @@ const App = {
             showToast('Target identifier not available for retest.', 'error');
             return;
         }
-        showToast('Initiating automated security retest & cross-scan delta comparison...', 'info');
+        showToast('Starting a new scan of the same target...', 'info');
         try {
             const res = await API.rescanTarget(targetId);
             if (res.scan && res.scan.id) {
                 this.scanState.currentScanId = res.scan.id;
                 this.scanState.progress = 15;
-                showToast(`Retest launched (Scan #${res.scan.id}). Comparing against previous baseline...`, 'success');
+                showToast(`Rescan started (Scan #${res.scan.id}).`, 'success');
                 this.navigate('progress');
             }
         } catch (err) {
@@ -5931,7 +5934,8 @@ const App = {
         const sevClass = sev === 'critical' ? 'critical' : sev === 'high' ? 'high' : sev === 'medium' ? 'medium' : 'low';
         const sevLabel = (finding.severity || finding.sev || 'Medium').toUpperCase();
         const cwe = finding.cwe || finding.cwe_id || finding.category || finding.type || 'CWE n/a';
-        const cvss = finding.cvss || finding.cvss_score || (sev === 'critical' ? '9.8' : (sev === 'high' ? '7.5' : (sev === 'medium' ? '5.3' : '3.1')));
+        // Only a score the scanner reported; never one guessed from the severity.
+        const cvss = finding.cvss ?? finding.cvss_score ?? finding.cvssScore ?? 'n/a';
         const title = finding.title || 'Security Finding';
         const desc = finding.description || (finding.aiAnalyses && finding.aiAnalyses[0]?.summary) || 'Vulnerability identified during automated security assessment.';
         
@@ -5965,15 +5969,17 @@ const App = {
                      || (finding.evidences && finding.evidences[0]?.evidenceSummary)
                      || finding.response_code
                      || finding.remediation
-                     || 'Finding confirmed by multi-tool engine.';
+                     || 'No additional evidence was recorded for this finding.';
 
-        const remediation = (finding.aiAnalyses && finding.aiAnalyses[0]?.recommendedRemediation)
+        const realRemediation = (finding.aiAnalyses && finding.aiAnalyses[0]?.recommendedRemediation)
                          || finding.remediation
-                         || 'Ensure secure configurations and input sanitization.';
+                         || '';
+        const remediation = realRemediation || 'No remediation was recorded for this finding yet.';
+        const hasRealFix = Boolean(realRemediation || finding.patch_diff);
 
-        const patchFile = (finding.evidences && finding.evidences[0]?.filePath) || finding.patch_file || 'src/configuration';
+        const patchFile = (finding.evidences && finding.evidences[0]?.filePath) || finding.patch_file || finding.filePath || '—';
         const patchDiff = finding.patch_diff || `// Recommended Security Hardening:\n${remediation}`;
-        const owasp = finding.owasp_category || finding.category || finding.owasp || 'A05: Security Misconfiguration';
+        const owasp = finding.owasp_category || finding.category || finding.owasp || '—';
         const dateVal = (finding.createdAt || finding.created_at)
             ? new Date(finding.createdAt || finding.created_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
             : '—';
@@ -6019,7 +6025,7 @@ const App = {
                         <button type="button" class="${tab === 'request' ? 'active' : ''}" onclick="App.setFindingTab('request')">Evidence</button>
                         ${!isScanOnly ? `
                             <button type="button" class="${tab === 'fix' ? 'active' : ''}" onclick="App.setFindingTab('fix')">
-                                AI remediation <span>READY</span>
+                                AI remediation ${hasRealFix ? '<span>READY</span>' : ''}
                             </button>
                         ` : ''}
                     </div>
@@ -6235,7 +6241,8 @@ server {
     },
 
     copyEndpoint() {
-        const text = document.getElementById('finding-endpoint-code')?.textContent || '/api/v2/users/search';
+        const text = document.getElementById('finding-endpoint-code')?.textContent || '';
+        if (!text) return;
         navigator.clipboard.writeText(text);
         showToast('Endpoint copied to clipboard!', 'success');
     },
@@ -6331,7 +6338,8 @@ server {
 
             const targetLoc = (f.evidences && f.evidences[0] && (f.evidences[0].url || f.evidences[0].filePath)) || f.endpoint || f.filePath || '/';
             const cweVal = f.cwe || f.cwe_id || f.category || 'CWE n/a';
-            const cvssVal = f.cvss_score || (f.severity === 'CRITICAL' ? '9.5' : (f.severity === 'HIGH' ? '7.8' : (f.severity === 'MEDIUM' ? '5.3' : '3.1')));
+            // A score only when the backend has one; never a number guessed from the severity.
+            const cvssVal = f.cvss_score ?? f.cvssScore ?? f.cvss ?? 'n/a';
 
             if (titleEl && f.title) titleEl.textContent = f.title;
             if (sevEl && f.severity) {
@@ -6353,7 +6361,7 @@ server {
             if (reqEl) reqEl.textContent = (f.evidences && f.evidences[0]?.rawSnippet) || `Target Endpoint / File: ${targetLoc}\nTool: ${f.toolName || 'DAST'}\nRule: ${f.sourceRuleId || 'N/A'}`;
 
             const resEl = document.getElementById('finding-evidence-response');
-            if (resEl) resEl.textContent = (f.aiAnalyses && f.aiAnalyses[0]?.evidenceExplanation) || (f.evidences && f.evidences[0]?.evidenceSummary) || f.remediation || 'Finding confirmed by multi-tool engine.';
+            if (resEl) resEl.textContent = (f.aiAnalyses && f.aiAnalyses[0]?.evidenceExplanation) || (f.evidences && f.evidences[0]?.evidenceSummary) || f.remediation || 'No additional evidence was recorded for this finding.';
 
             const isScanOnly = this.scanState.scanType === 'scan_only';
             if (statusEl) {
@@ -6362,9 +6370,10 @@ server {
                     : (f.status === 'confirmed' ? 'Fix ready' : (f.status ? f.status.charAt(0).toUpperCase() + f.status.slice(1) : 'Open'));
             }
             if (dateEl && (f.created_at || f.createdAt)) dateEl.textContent = new Date(f.created_at || f.createdAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-            if (owaspEl) owaspEl.textContent = f.owasp_category || f.category || 'A05: Security Misconfiguration';
+            if (owaspEl) owaspEl.textContent = f.owasp_category || f.category || '—';
             if (assetEl) assetEl.textContent = this.currentTargetLabel();
-            if (confEl) confEl.textContent = f.confidence ? `${f.confidence} · Confirmed` : 'HIGH · Confirmed';
+            const needsReview = f.confidence === 'NEEDS_REVIEW' || f.findingStatus === 'NEEDS_REVIEW' || f.status === 'Needs Review';
+            if (confEl) confEl.textContent = needsReview ? 'Needs review' : (f.confidence || '—');
 
             if (f.remediation) {
                 const fixEl = document.getElementById('finding-fix-code');
@@ -6375,26 +6384,26 @@ server {
         }
     },
 
-    testPayload() {
-        showToast('Payload replay triggered: Server returned HTTP 200 (Vulnerable query detected)', 'error');
-    },
-
     async markFindingFixed() {
+        if (!this.selectedFindingId) {
+            showToast('No finding selected.', 'error');
+            return;
+        }
+        try {
+            await API.updateFindingStatus(this.selectedFindingId, 'FIXED');
+        } catch (e) {
+            showToast('Could not save the status: ' + (e.message || 'error'), 'error');
+            return;
+        }
+        // Show "Fixed" only after the server accepted it.
         const finding = this.findingsData && this.findingsData.find(f => f.id == this.selectedFindingId);
         if (finding) {
             finding.status = 'Fixed';
         }
         const statusEl = document.getElementById('aside-status-val');
         if (statusEl) statusEl.textContent = 'Fixed';
-
-        if (API.getToken()) {
-            try {
-                await API.updateFindingStatus(this.selectedFindingId || 1, 'fixed');
-            } catch (e) {
-                console.warn('API update status offline or sandbox:', e);
-            }
-        }
-        showToast('Fix approved! AI remediation deployed and verified successfully.', 'success');
+        // Marking a finding fixed records a decision; only a rescan proves the fix works.
+        showToast('Marked as fixed. Run a rescan to confirm the fix.', 'success');
         setTimeout(() => this.navigate('dashboard'), 800);
     },
 

@@ -6,6 +6,7 @@ import AdmZip from 'adm-zip';
 import { safeExtractZip } from '../scanner/safe-extract';
 import { prisma } from '../config/db';
 import { computeSecurityScore } from '../utils/security-score';
+import { autoProjectFor, targetDisplayName } from '../utils/auto-project';
 import { validateTargetUrl, isInternalHostname } from '../services/validator.service';
 import { crawlWebsite, safeFetchText } from '../services/crawler.service';
 import { checkAuthorizationGate, extractHostname } from '../services/authorization.service';
@@ -28,6 +29,49 @@ export const scanRouter = Router();
 // logged-in user: scans send traffic to third-party hosts and expose sensitive results.
 // The per-route optionalAuth calls below are now redundant but harmless.
 scanRouter.use(requireAuth);
+
+/** The logged-in caller (requireAuth above guarantees one). */
+function reqUser(req: Request) {
+  const u = (req as AuthenticatedRequest).user!;
+  return { id: u.id, isAdmin: (u.role || '').toUpperCase() === 'ADMIN' };
+}
+
+/** Prisma filter for scans the caller may see: their own, or every scan for an admin. */
+function ownedScanWhere(req: Request): any {
+  const u = reqUser(req);
+  return u.isAdmin ? {} : { target: { project: { userId: u.id } } };
+}
+
+/**
+ * Sends 404 and returns true when the scan does not exist or belongs to someone else.
+ * Both cases answer the same way so a caller cannot probe which scan ids exist.
+ */
+async function denyUnlessOwnsScan(req: Request, res: Response, scanId: number): Promise<boolean> {
+  const found = Number.isSafeInteger(scanId) && scanId > 0
+    ? await prisma.scan.findFirst({ where: { id: scanId, ...ownedScanWhere(req) }, select: { id: true } })
+    : null;
+  if (!found) {
+    res.status(404).json({ success: false, error: 'Scan not found.' });
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Routes that send live traffic to a URL go through the same authorization gate as a scan.
+ * Returns the refusal message, or null when the caller's account has cleared this host.
+ */
+async function gateRefusal(req: Request, url: string): Promise<string | null> {
+  const check = await checkAuthorizationGate(url, 'PRODUCTION', reqUser(req).id);
+  return check.allowed ? null : (check.error || 'This target is not authorized for live testing.');
+}
+
+/** Platform-wide settings (alert channels, the monitoring list) are for administrators only. */
+function denyUnlessAdmin(req: Request, res: Response): boolean {
+  if (reqUser(req).isAdmin) return false;
+  res.status(403).json({ success: false, error: 'Administrator privileges required.' });
+  return true;
+}
 
 // Ensure base upload directories exist
 const uploadDir = path.join(process.cwd(), 'uploads');
@@ -399,9 +443,11 @@ scanRouter.post('/view-resource', async (req: Request, res: Response): Promise<v
       return;
     }
 
-    // SSRF Safety: Reject cloud metadata IP
-    if (targetUrl.hostname.includes('169.254') || targetUrl.hostname.includes('metadata')) {
-      res.status(403).json({ success: false, error: 'Access to internal cloud metadata is restricted.' });
+    // SSRF safety: the same check a scan target gets (DNS resolution, private, loopback and
+    // metadata ranges), not just a substring test on the hostname.
+    const check = await validateTargetUrl(targetUrl.toString());
+    if (!check.valid) {
+      res.status(403).json({ success: false, error: `Resource URL blocked: ${check.error || 'internal or restricted address.'}` });
       return;
     }
 
@@ -473,169 +519,6 @@ scanRouter.post('/evaluate-scope', (req: Request, res: Response): void => {
   }
 });
 
-// Standard Web DAST findings
-const WEB_FINDINGS = [
-  {
-    id: 1,
-    title: 'SQL Injection in user search',
-    endpoint: '/api/v2/users/search',
-    severity: 'CRITICAL',
-    cwe_id: 'CWE-89',
-    category: 'Injection',
-    parameter: 'query',
-    cvss_score: 9.8,
-    status: 'Fix ready',
-    description: 'Untrusted input is passed directly into a database query, allowing arbitrary SQL execution.',
-    remediation: 'Use parameterized queries or prepared statements via ORM.',
-    filePath: 'src/api/users/search.ts',
-    patch_diff: '- const users = await db.query("SELECT * FROM users WHERE name LIKE \'%" + query + "%\'");\n+ const users = await db.query("SELECT * FROM users WHERE name LIKE $1", [`%${query}%`]);',
-  },
-  {
-    id: 2,
-    title: 'Broken object level authorization',
-    endpoint: '/api/v2/users/{id}',
-    severity: 'CRITICAL',
-    cwe_id: 'CWE-639',
-    category: 'Broken Access Control',
-    parameter: 'id',
-    cvss_score: 9.1,
-    status: 'Fix ready',
-    description: 'Endpoint fails to verify whether requesting user has permission to access specified user ID.',
-    remediation: 'Implement tenant and user ownership authorization checks.',
-    filePath: 'src/api/users/controller.ts',
-    patch_diff: '- const user = await db.findUser(req.params.id);\n+ const user = await db.findUserForTenant(req.params.id, req.user.tenantId);',
-  },
-  {
-    id: 3,
-    title: 'Stored cross-site scripting',
-    endpoint: '/api/v2/comments',
-    severity: 'HIGH',
-    cwe_id: 'CWE-79',
-    category: 'Injection',
-    parameter: 'body',
-    cvss_score: 7.5,
-    status: 'Reviewing',
-    description: 'Unsanitized user comments rendered in HTML execution context.',
-    remediation: 'Apply contextual HTML output encoding and strict CSP headers.',
-    filePath: 'src/components/Comments.tsx',
-    patch_diff: '- <div dangerouslySetInnerHTML={{ __html: comment.body }} />\n+ <div>{comment.body}</div>',
-  },
-  {
-    id: 4,
-    title: 'Missing rate limiting',
-    endpoint: '/api/v2/auth/reset',
-    severity: 'HIGH',
-    cwe_id: 'CWE-770',
-    category: 'Insecure Design',
-    parameter: 'email',
-    cvss_score: 7.1,
-    status: 'Fix ready',
-    description: 'Password reset endpoint allows unlimited consecutive attempts without throttling.',
-    remediation: 'Enforce rate limiting middleware (max 5 requests per 15 min).',
-    filePath: 'src/middleware/rateLimit.ts',
-    patch_diff: '+ router.post(\'/reset\', rateLimiter({ max: 5, windowMs: 15 * 60 * 1000 }), handleReset);',
-  },
-  {
-    id: 5,
-    title: 'Session cookie misconfiguration',
-    endpoint: '/session',
-    severity: 'MEDIUM',
-    cwe_id: 'CWE-614',
-    category: 'Security Misconfiguration',
-    parameter: 'session_id',
-    cvss_score: 5.3,
-    status: 'Open',
-    description: 'Session cookie lacks SameSite=Strict and Secure flags.',
-    remediation: 'Set SameSite=Strict, Secure=true, and HttpOnly=true on all session cookies.',
-    filePath: 'src/config/session.ts',
-    patch_diff: '- cookie: { secure: false, sameSite: \'lax\' }\n+ cookie: { secure: true, sameSite: \'strict\', httpOnly: true }',
-  },
-];
-
-// SAST static code analysis findings for Development environment
-const SAST_FINDINGS = [
-  {
-    id: 1,
-    title: 'Hardcoded Secret API Key in Source File',
-    endpoint: 'config/keys.ts:18',
-    severity: 'CRITICAL',
-    cwe_id: 'CWE-798',
-    category: 'Cryptographic Failures',
-    parameter: 'API_SECRET_KEY',
-    cvss_score: 9.3,
-    status: 'Fix ready',
-    description: 'High entropy private token discovered in plaintext inside source control repository.',
-    remediation: 'Migrate secret token to environment variable or secure vault management service.',
-    filePath: 'config/keys.ts',
-    patch_diff: '- export const STRIPE_KEY = "sk_live_51M0abcdef123456789";\n+ export const STRIPE_KEY = process.env.STRIPE_SECRET_KEY;',
-  },
-  {
-    id: 2,
-    title: 'Dangerous Remote Code Execution via eval()',
-    endpoint: 'utils/parser.ts:44',
-    severity: 'CRITICAL',
-    cwe_id: 'CWE-94',
-    category: 'Code Injection',
-    parameter: 'eval(userInput)',
-    cvss_score: 9.8,
-    status: 'Fix ready',
-    description: 'Direct call to eval() executes unescaped string as JavaScript runtime code.',
-    remediation: 'Replace eval() with JSON.parse() or a secure sandboxed expression evaluator.',
-    filePath: 'utils/parser.ts',
-    patch_diff: '- const parsed = eval("(" + userInput + ")");\n+ const parsed = JSON.parse(userInput);',
-  },
-  {
-    id: 3,
-    title: 'Prototype Pollution in Object Deep Merge',
-    endpoint: 'helpers/merge.ts:29',
-    severity: 'HIGH',
-    cwe_id: 'CWE-1321',
-    category: 'Improper Control of Generation of Code',
-    parameter: '__proto__',
-    cvss_score: 8.2,
-    status: 'Reviewing',
-    description: 'Recursive object assigner modifies Object.prototype when parsing malicious __proto__ properties.',
-    remediation: 'Block assignment to __proto__, constructor, and prototype properties.',
-    filePath: 'helpers/merge.ts',
-    patch_diff: '+ if (key === "__proto__" || key === "constructor") continue;\n  target[key] = source[key];',
-  },
-  {
-    id: 4,
-    title: 'Missing Subresource Integrity (SRI) on Third-Party Scripts',
-    endpoint: 'public/index.html:14',
-    severity: 'MEDIUM',
-    cwe_id: 'CWE-353',
-    category: 'Insecure Design',
-    parameter: '<script src="https://cdn...">',
-    cvss_score: 5.7,
-    status: 'Open',
-    description: 'External CDN scripts loaded without cryptographic hash integrity verification.',
-    remediation: 'Add integrity="sha384-..." and crossorigin="anonymous" attributes.',
-    filePath: 'public/index.html',
-    patch_diff: '+ <script src="https://cdn.example.com/lib.js" integrity="sha384-xyz..." crossorigin="anonymous"></script>',
-  },
-];
-
-/**
- * Files a scan under the project named after its target, so scans of the same site or the same
- * code folder always land together and a second scan never creates a duplicate project.
- */
-async function autoProjectFor(userId: number, targetLocation: string, isCode: boolean): Promise<number> {
-  const name = (targetDisplayName(targetLocation) || 'Untitled target').slice(0, 120);
-  const existing = await prisma.project.findFirst({ where: { userId, name }, orderBy: { id: 'asc' } });
-  if (existing) return existing.id;
-  const created = await prisma.project.create({
-    data: {
-      userId,
-      name,
-      description: isCode ? 'Source code analysed with static (SAST) tools' : `Web application at ${name}`,
-    },
-  });
-  await prisma.auditLog
-    .create({ data: { userId, action: 'PROJECT_AUTO_CREATE', details: `Project "${name}" (#${created.id}) created for its first scan.` } })
-    .catch(() => null);
-  return created.id;
-}
 
 /**
  * Helper to ensure a target exists in database within user-isolated project workspace
@@ -737,7 +620,8 @@ async function getOrCreateTarget(options: {
 scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: Response): Promise<void> => {
   try {
     const authReq = req as AuthenticatedRequest;
-    const currentUserId = authReq.user?.id || (req.body.userId ? Number(req.body.userId) : null);
+    // Identity comes from the verified token only, never from a userId the client sends.
+    const currentUserId = authReq.user?.id || null;
     const currentProjectId = req.body.projectId ? Number(req.body.projectId) : null;
     const {
       url,
@@ -873,7 +757,7 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
       }
 
       // Enforce Target Authorization & Scope Gate
-      const gateCheck = await checkAuthorizationGate(targetLocation, normalizedEnv);
+      const gateCheck = await checkAuthorizationGate(targetLocation, normalizedEnv, currentUserId || undefined);
       if (!gateCheck.allowed) {
         res.status(403).json({
           success: false,
@@ -1582,15 +1466,6 @@ const DYNAMIC_TOOLS = ['OWASP_ZAP', 'NUCLEI', 'WPSCAN', 'WHATWEB', 'TESTSSL'];
  * a URL becomes its host, an uploaded folder/archive becomes its own name
  * (the upload timestamp prefix is dropped).
  */
-function targetDisplayName(location?: string | null): string {
-  const raw = (location || '').trim();
-  if (!raw) return '';
-  if (/^https?:\/\//i.test(raw)) {
-    try { return new URL(raw).host; } catch { return raw; }
-  }
-  const base = raw.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || raw;
-  return base.replace(/^\d{10,}-/, '');
-}
 
 /**
  * Classifies a finding by HOW it was found, not by its vulnerability type:
@@ -1618,9 +1493,12 @@ scanRouter.get('/findings/list', async (req: Request, res: Response): Promise<vo
     let targetScanId: number | null = scanIdParam ? Number(scanIdParam) : null;
     if (!targetScanId || isNaN(targetScanId)) {
       const latestScan = await prisma.scan.findFirst({
+        where: ownedScanWhere(req),
         orderBy: { id: 'desc' },
       });
       targetScanId = latestScan ? latestScan.id : null;
+    } else if (await denyUnlessOwnsScan(req, res, targetScanId)) {
+      return;
     }
 
     if (!targetScanId) {
@@ -1666,21 +1544,22 @@ scanRouter.get('/findings/list', async (req: Request, res: Response): Promise<vo
             findingId: f.id,
             scanner: e.scanner || f.toolName,
             ruleId: e.ruleId || f.sourceRuleId,
-            filePath: e.filePath || e.url || '/api/endpoint',
+            filePath: e.filePath || e.url || null,
             lineStart: e.lineStart,
             lineEnd: e.lineEnd,
             snippet: e.rawSnippet,
             normalizedEvidence: e.evidenceSummary,
           }));
 
-      const finalCvss = f.cvssScore ?? (sev === 'CRITICAL' ? 9.8 : sev === 'HIGH' ? 7.5 : sev === 'MEDIUM' ? 5.3 : 3.1);
+      // Only a score the scanner actually reported; never one guessed from the severity.
+      const finalCvss = f.cvssScore ?? null;
 
       return {
         id: f.id,
         scanId: f.scanId,
         fingerprint: f.fingerprint,
         title: f.title,
-        endpoint: ev?.filePath || ev?.url || '/api/endpoint',
+        endpoint: ev?.filePath || ev?.url || null,
         filePath: ev?.filePath || null,
         lineStart: ev?.lineStart || null,
         lineEnd: ev?.lineEnd || null,
@@ -1691,27 +1570,26 @@ scanRouter.get('/findings/list', async (req: Request, res: Response): Promise<vo
           filePath: ev?.filePath || null,
           lineStart: ev?.lineStart || null,
           lineEnd: ev?.lineEnd || null,
-          endpoint: ev?.filePath || ev?.url || '/api/endpoint',
+          endpoint: ev?.filePath || ev?.url || null,
         },
         tool: f.toolName,
         toolName: f.toolName,
         severity: sev,
         sev: sev.charAt(0) + sev.slice(1).toLowerCase(),
-        confidence: f.confidence || 'POTENTIAL',
+        confidence: f.confidence || null,
         verification_status: f.verificationStatus || 'UNVERIFIED',
         verificationStatus: f.verificationStatus || 'UNVERIFIED',
-        findingStatus: f.status || 'CONFIRMED',
+        findingStatus: f.status || null,
         cwe: f.cwe || null,
         cwe_id: f.cwe || null,
         cvss_score: finalCvss,
-        cvss: String(finalCvss),
+        cvss: finalCvss === null ? null : String(finalCvss),
         cvssScore: finalCvss,
-        cvssVector: f.cvssVector || 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N',
+        cvssVector: f.cvssVector || null,
         status: f.status === 'NEEDS_REVIEW' ? 'Needs Review' : (isScanOnly ? 'Detected' : 'Open'),
         category: f.category || (isDev ? 'Static Code Analysis (SAST)' : 'Web Application Security'),
         scanCategory: determineScanCategory(f.toolName, f.category, ev?.url || ev?.filePath),
         scan_category: determineScanCategory(f.toolName, f.category, ev?.url || ev?.filePath),
-        parameter: 'input',
         first_detected_at: f.createdAt.toISOString().split('T')[0],
         description: f.description,
         remediation: f.remediation,
@@ -1722,41 +1600,6 @@ scanRouter.get('/findings/list', async (req: Request, res: Response): Promise<vo
         occurrences_count: occurrences.length,
       };
     });
-
-    // 2. Fallback to prisma.vulnerability strictly for this targetScanId
-    if (findings.length === 0) {
-      const dbVulns = await prisma.vulnerability.findMany({
-        where: { scanId: targetScanId },
-        orderBy: { id: 'asc' },
-      });
-
-      findings = dbVulns.map((v) => ({
-        id: v.id,
-        scanId: v.scanId,
-        title: v.title,
-        endpoint: v.filePath || '/api/endpoint',
-        filePath: v.filePath || null,
-        lineStart: null,
-        lineEnd: null,
-        rawSnippet: null,
-        evidenceSummary: v.description,
-        tool: 'SEMGREP',
-        toolName: 'SEMGREP',
-        severity: v.severity,
-        sev: v.severity.charAt(0) + v.severity.slice(1).toLowerCase(),
-        cwe: null,
-        cwe_id: null,
-        cvss_score: v.severity === 'CRITICAL' ? 9.8 : v.severity === 'HIGH' ? 7.5 : 5.0,
-        cvss: v.severity === 'CRITICAL' ? '9.8' : v.severity === 'HIGH' ? '7.5' : '5.0',
-        status: isScanOnly ? 'Detected' : (v.status === 'OPEN' ? 'Fix ready' : 'Fixed'),
-        category: isDev ? 'Static Code Analysis (SAST)' : 'Web Application Security',
-        parameter: 'input',
-        first_detected_at: v.createdAt.toISOString().split('T')[0],
-        description: v.description,
-        remediation: v.remediation,
-        evidences: [{ id: v.id, filePath: v.filePath, evidenceSummary: v.description }],
-      }));
-    }
 
     if (severityFilter) {
       findings = findings.filter((f) => f.severity.toUpperCase() === severityFilter);
@@ -1807,11 +1650,15 @@ scanRouter.get('/findings/list', async (req: Request, res: Response): Promise<vo
  */
 scanRouter.get('/findings/detail', async (req: Request, res: Response): Promise<void> => {
   try {
-    const id = Number(req.query.id || req.query.finding_id || 1);
+    const id = Number(req.query.id || req.query.finding_id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      res.status(400).json({ success: false, error: 'A finding id is required.' });
+      return;
+    }
 
-    // 1. Try finding in prisma.finding
-    const unifiedFinding = await prisma.finding.findUnique({
-      where: { id },
+    // 1. Try finding in prisma.finding (only within the caller's own scans)
+    const unifiedFinding = await prisma.finding.findFirst({
+      where: { id, scan: ownedScanWhere(req) },
       include: {
         scan: { include: { target: true } },
         evidences: true,
@@ -1830,7 +1677,7 @@ scanRouter.get('/findings/detail', async (req: Request, res: Response): Promise<
         id: unifiedFinding.id,
         scanId: unifiedFinding.scanId,
         title: unifiedFinding.title,
-        endpoint: evidence?.filePath || evidence?.url || '/api/endpoint',
+        endpoint: evidence?.filePath || evidence?.url || null,
         path: evidence?.filePath ? `FILE: ${evidence.filePath}${evidence.lineStart ? ` (Line ${evidence.lineStart})` : ''}` : `URL: ${evidence?.url || '/'}`,
         filePath: evidence?.filePath || null,
         lineStart: evidence?.lineStart || null,
@@ -1841,8 +1688,8 @@ scanRouter.get('/findings/detail', async (req: Request, res: Response): Promise<
         cwe: unifiedFinding.cwe || null,
         cwe_id: unifiedFinding.cwe || null,
         type: unifiedFinding.cwe || null,
-        cvss: sev === 'CRITICAL' ? '9.8' : sev === 'HIGH' ? '7.5' : sev === 'MEDIUM' ? '5.3' : '3.1',
-        cvss_score: sev === 'CRITICAL' ? 9.8 : sev === 'HIGH' ? 7.5 : sev === 'MEDIUM' ? 5.3 : 3.1,
+        cvss: unifiedFinding.cvssScore != null ? String(unifiedFinding.cvssScore) : null,
+        cvss_score: unifiedFinding.cvssScore ?? null,
         status: isScanOnly ? 'Detected' : 'Open',
         description: unifiedFinding.description || evidence?.evidenceSummary || '',
         what_we_found: evidence?.evidenceSummary || unifiedFinding.description || '',
@@ -1861,46 +1708,8 @@ scanRouter.get('/findings/detail', async (req: Request, res: Response): Promise<
       return;
     }
 
-    // 2. Fallback to prisma.vulnerability
-    const dbVuln = await prisma.vulnerability.findUnique({
-      where: { id },
-      include: { scan: { include: { target: true } } },
-    });
-
-    if (dbVuln) {
-      const isDev = dbVuln.scan?.environment === 'DEVELOPMENT';
-      const isScanOnly = dbVuln.scan?.scanMode === 'scan_only';
-      const sev = dbVuln.severity.toUpperCase();
-
-      const finding = {
-        id: dbVuln.id,
-        scanId: dbVuln.scanId,
-        title: dbVuln.title,
-        endpoint: dbVuln.filePath || '/api/endpoint',
-        path: `FILE: ${dbVuln.filePath || '/api/endpoint'}`,
-        filePath: dbVuln.filePath || null,
-        severity: sev,
-        sev: sev.charAt(0) + sev.slice(1).toLowerCase(),
-        cwe_id: null,
-        cwe: null,
-        type: null,
-        cvss: sev === 'CRITICAL' ? '9.8' : sev === 'HIGH' ? '7.5' : '5.0',
-        status: isScanOnly ? 'Detected' : (dbVuln.status === 'OPEN' ? 'Fix ready' : 'Fixed'),
-        description: dbVuln.description || '',
-        what_we_found: dbVuln.description || '',
-        remediation: dbVuln.remediation || '',
-        tool: 'SEMGREP',
-        toolName: 'SEMGREP',
-        date: dbVuln.createdAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-        asset: dbVuln.scan?.target?.url || 'Project Codebase',
-        confidence: '95% · Confirmed',
-        is_scan_only: isScanOnly,
-      };
-
-      res.json({ success: true, finding });
-      return;
-    }
-
+    // No fallback to the legacy Vulnerability mirror: its ids do not match Finding ids, so a lookup
+    // there returned an unrelated row dressed up with invented tool, CVSS and confidence values.
     res.status(404).json({ success: false, error: 'Finding not found.' });
   } catch (error) {
     console.error('Finding detail error:', error);
@@ -1913,20 +1722,24 @@ scanRouter.get('/findings/detail', async (req: Request, res: Response): Promise<
  */
 scanRouter.post('/findings/update-status', async (req: Request, res: Response): Promise<void> => {
   try {
+    // Updates the real Finding (the UI sends Finding ids), within the caller's own scans, and
+    // reports failure honestly instead of always answering success.
     const findingId = Number(req.body.finding_id || req.body.id);
-    const newStatus = (req.body.status || 'FIXED').toUpperCase();
-
-    if (Number.isSafeInteger(findingId)) {
-      const exists = await prisma.vulnerability.findUnique({ where: { id: findingId } });
-      if (exists) {
-        await prisma.vulnerability.update({
-          where: { id: findingId },
-          data: { status: newStatus },
-        });
-      }
+    const newStatus = String(req.body.status || '').toUpperCase();
+    if (!['OPEN', 'FIXED', 'FALSE_POSITIVE', 'MUTED'].includes(newStatus)) {
+      res.status(400).json({ success: false, error: 'Invalid status. Must be OPEN, FIXED, FALSE_POSITIVE, or MUTED.' });
+      return;
     }
+    const finding = Number.isSafeInteger(findingId) && findingId > 0
+      ? await prisma.finding.findFirst({ where: { id: findingId, scan: ownedScanWhere(req) }, select: { id: true } })
+      : null;
+    if (!finding) {
+      res.status(404).json({ success: false, error: 'Finding not found.' });
+      return;
+    }
+    await prisma.finding.update({ where: { id: findingId }, data: { status: newStatus } });
 
-    res.json({ success: true, message: 'Finding status updated successfully.' });
+    res.json({ success: true, message: `Finding #${findingId} status updated to ${newStatus}.` });
   } catch (error) {
     console.error('Update finding status error:', error);
     res.status(500).json({ success: false, error: 'Failed to update finding status.' });
@@ -1941,8 +1754,10 @@ scanRouter.get('/findings/export-csv', async (req: Request, res: Response): Prom
     const scanIdParam = req.query.scan_id || req.query.scanId;
     let targetScanId: number | null = scanIdParam ? Number(scanIdParam) : null;
     if (!targetScanId || isNaN(targetScanId)) {
-      const latestScan = await prisma.scan.findFirst({ orderBy: { id: 'desc' } });
+      const latestScan = await prisma.scan.findFirst({ where: ownedScanWhere(req), orderBy: { id: 'desc' } });
       targetScanId = latestScan ? latestScan.id : null;
+    } else if (await denyUnlessOwnsScan(req, res, targetScanId)) {
+      return;
     }
 
     let items: any[] = [];
@@ -1957,24 +1772,10 @@ scanRouter.get('/findings/export-csv', async (req: Request, res: Response): Prom
           id: f.id,
           title: f.title,
           cwe_id: f.cwe || null,
-          filePath: f.evidences[0]?.filePath || f.evidences[0]?.url || '/api/endpoint',
+          filePath: f.evidences[0]?.filePath || f.evidences[0]?.url || '',
           severity: f.severity,
-          status: 'Detected',
+          status: f.status,
           createdAt: f.createdAt,
-        }));
-      } else {
-        const dbVulns = await prisma.vulnerability.findMany({
-          where: { scanId: targetScanId },
-          orderBy: { id: 'desc' },
-        });
-        items = dbVulns.map((v) => ({
-          id: v.id,
-          title: v.title,
-          cwe_id: null,
-          filePath: v.filePath || '/api/endpoint',
-          severity: v.severity,
-          status: v.status || 'OPEN',
-          createdAt: v.createdAt,
         }));
       }
     }
@@ -1982,9 +1783,9 @@ scanRouter.get('/findings/export-csv', async (req: Request, res: Response): Prom
     let csv = 'ID,Finding Title,CWE Identifier,Endpoint / File,Severity Level,Status,Created At\n';
     items.forEach((item: any) => {
       const title = `"${(item.title || '').replace(/"/g, '""')}"`;
-      const cwe = `"${(item.cwe_id || 'CWE-89').replace(/"/g, '""')}"`;
+      const cwe = `"${(item.cwe_id || '').replace(/"/g, '""')}"`;
       const endpoint = `"${(item.filePath || item.endpoint || '').replace(/"/g, '""')}"`;
-      const severity = item.severity || 'HIGH';
+      const severity = item.severity || '';
       const status = item.status || 'OPEN';
       const date = item.createdAt ? new Date(item.createdAt).toISOString() : new Date().toISOString();
       csv += `${item.id},${title},${cwe},${endpoint},${severity},${status},${date}\n`;
@@ -2008,6 +1809,7 @@ scanRouter.get('/reports/assessment', async (req: Request, res: Response): Promi
     let targetScanId: number | null = scanIdParam ? Number(scanIdParam) : null;
     let scan = null;
     if (targetScanId && !isNaN(targetScanId)) {
+      if (await denyUnlessOwnsScan(req, res, targetScanId)) return;
       scan = await prisma.scan.findUnique({
         where: { id: targetScanId },
         include: { target: true, vulnerabilities: true, findings: true },
@@ -2015,6 +1817,7 @@ scanRouter.get('/reports/assessment', async (req: Request, res: Response): Promi
     }
     if (!scan) {
       scan = await prisma.scan.findFirst({
+        where: ownedScanWhere(req),
         orderBy: { id: 'desc' },
         include: { target: true, vulnerabilities: true, findings: true },
       });
@@ -2187,39 +1990,6 @@ scanRouter.get('/:id/findings', optionalAuth, async (req: Request, res: Response
       orderBy: { id: 'desc' },
     });
 
-    if (findings.length === 0) {
-      const vulns = await prisma.vulnerability.findMany({
-        where: { scanId },
-        orderBy: { id: 'desc' },
-      });
-      if (vulns.length > 0) {
-        const mapped = vulns.map(v => ({
-          id: v.id,
-          scanId: v.scanId,
-          toolName: 'OWASP_ZAP',
-          title: v.title,
-          description: v.description,
-          severity: v.severity,
-          confidence: 'HIGH',
-          category: 'SECURITY_MISCONFIGURATION',
-          status: v.status,
-          remediation: v.remediation,
-          cwe: null,
-          evidences: [{ id: v.id, url: v.filePath || '/', filePath: v.filePath || '/', evidenceSummary: v.description }],
-          occurrences: [{ id: v.id, scanner: 'OWASP_ZAP', filePath: v.filePath || '/', lineStart: null, snippet: null }],
-          occurrencesCount: 1,
-          aiAnalyses: [],
-        }));
-        res.status(200).json({
-          success: true,
-          scanId,
-          target: targetInfo,
-          count: mapped.length,
-          findings: mapped,
-        });
-        return;
-      }
-    }
 
     const richFindings = findings.map(f => {
       const ev = f.evidences[0];
@@ -2235,7 +2005,7 @@ scanRouter.get('/:id/findings', optionalAuth, async (req: Request, res: Response
             findingId: f.id,
             scanner: e.scanner || f.toolName,
             ruleId: e.ruleId || f.sourceRuleId,
-            filePath: e.filePath || e.url || '/api/endpoint',
+            filePath: e.filePath || e.url || null,
             lineStart: e.lineStart,
             lineEnd: e.lineEnd,
             snippet: e.rawSnippet,
@@ -2243,7 +2013,8 @@ scanRouter.get('/:id/findings', optionalAuth, async (req: Request, res: Response
           }));
 
       const sev = f.severity.toUpperCase();
-      const finalCvss = f.cvssScore ?? (sev === 'CRITICAL' ? 9.8 : sev === 'HIGH' ? 7.5 : sev === 'MEDIUM' ? 5.3 : 3.1);
+      // Only a score the scanner actually reported; never one guessed from the severity.
+      const finalCvss = f.cvssScore ?? null;
 
       return {
         ...f,
@@ -2251,22 +2022,22 @@ scanRouter.get('/:id/findings', optionalAuth, async (req: Request, res: Response
         evidence: ev?.evidenceSummary || f.description || '',
         evidenceSummary: ev?.evidenceSummary || f.description || '',
         rawSnippet: ev?.rawSnippet || null,
-        confidence: f.confidence || 'POTENTIAL',
+        confidence: f.confidence || null,
         verification_status: f.verificationStatus || 'UNVERIFIED',
         verificationStatus: f.verificationStatus || 'UNVERIFIED',
         source_location: {
           filePath: ev?.filePath || null,
           lineStart: ev?.lineStart || null,
           lineEnd: ev?.lineEnd || null,
-          endpoint: ev?.filePath || ev?.url || '/api/endpoint',
+          endpoint: ev?.filePath || ev?.url || null,
         },
-        endpoint: ev?.filePath || ev?.url || '/api/endpoint',
+        endpoint: ev?.filePath || ev?.url || null,
         filePath: ev?.filePath || null,
         lineStart: ev?.lineStart || null,
         lineEnd: ev?.lineEnd || null,
         cvss_score: finalCvss,
         cvssScore: finalCvss,
-        cvssVector: f.cvssVector || 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N',
+        cvssVector: f.cvssVector || null,
         scanCategory: determineScanCategory(f.toolName, f.category, ev?.url || ev?.filePath),
         scan_category: determineScanCategory(f.toolName, f.category, ev?.url || ev?.filePath),
         related_findings: relatedList,
@@ -2296,11 +2067,7 @@ scanRouter.get('/:id/findings', optionalAuth, async (req: Request, res: Response
 scanRouter.post('/:id/start', async (req: Request, res: Response): Promise<void> => {
   try {
     const scanId = Number(req.params.id);
-    const scan = await prisma.scan.findUnique({ where: { id: scanId } });
-    if (!scan) {
-      res.status(404).json({ success: false, error: 'Scan not found.' });
-      return;
-    }
+    if (await denyUnlessOwnsScan(req, res, scanId)) return;
 
     orchestrateScan(scanId).catch((err) => {
       console.error(`[Manual Start] Orchestration error for scan #${scanId}:`, err);
@@ -2327,6 +2094,7 @@ scanRouter.post('/cancel', async (req: Request, res: Response): Promise<void> =>
       res.status(400).json({ success: false, error: 'scanId is required.' });
       return;
     }
+    if (await denyUnlessOwnsScan(req, res, scanId)) return;
     const updated = await prisma.scan.update({
       where: { id: scanId },
       data: { status: 'CANCELLED', endedAt: new Date() },
@@ -2345,6 +2113,7 @@ scanRouter.post('/cancel', async (req: Request, res: Response): Promise<void> =>
 scanRouter.post('/:id/cancel', async (req: Request, res: Response): Promise<void> => {
   try {
     const scanId = Number(req.params.id);
+    if (await denyUnlessOwnsScan(req, res, scanId)) return;
     const updated = await prisma.scan.update({
       where: { id: scanId },
       data: {
@@ -2376,7 +2145,10 @@ scanRouter.post('/:id/cancel', async (req: Request, res: Response): Promise<void
 scanRouter.post('/rescan/:targetId', async (req: Request, res: Response): Promise<void> => {
   try {
     const targetId = Number(req.params.targetId);
-    const target = await prisma.target.findUnique({ where: { id: targetId } });
+    const me = reqUser(req);
+    const target = Number.isSafeInteger(targetId) && targetId > 0
+      ? await prisma.target.findFirst({ where: { id: targetId, ...(me.isAdmin ? {} : { project: { userId: me.id } }) } })
+      : null;
     if (!target) {
       res.status(404).json({ success: false, error: 'Target not found.' });
       return;
@@ -2425,6 +2197,12 @@ scanRouter.post('/intent/compile-and-test', async (req: Request, res: Response):
       res.status(400).json({ success: false, error: 'targetUrl is required' });
       return;
     }
+    // This sends live test requests, so the target must have cleared the authorization gate.
+    const refusal = await gateRefusal(req, String(targetUrl));
+    if (refusal) {
+      res.status(403).json({ success: false, gateBlocked: true, error: refusal });
+      return;
+    }
 
     let rules = customRules;
     if (!rules || !Array.isArray(rules) || rules.length === 0) {
@@ -2449,6 +2227,7 @@ scanRouter.post('/intent/compile-and-test', async (req: Request, res: Response):
 scanRouter.get('/:id/attack-graph', async (req: Request, res: Response): Promise<void> => {
   try {
     const scanId = Number(req.params.id);
+    if (await denyUnlessOwnsScan(req, res, scanId)) return;
     const graph = await AttackGraphService.buildAttackGraph(scanId);
     res.status(200).json({ success: true, graph });
   } catch (error) {
@@ -2464,6 +2243,7 @@ scanRouter.get('/:id/attack-graph', async (req: Request, res: Response): Promise
 scanRouter.post('/:id/what-if', async (req: Request, res: Response): Promise<void> => {
   try {
     const scanId = Number(req.params.id);
+    if (await denyUnlessOwnsScan(req, res, scanId)) return;
     const { fixedFindingIds } = req.body;
     const simResult = await AttackGraphService.simulateWhatIf(scanId, Array.isArray(fixedFindingIds) ? fixedFindingIds : []);
     res.status(200).json({ success: true, simulation: simResult });
@@ -2476,11 +2256,18 @@ scanRouter.post('/:id/what-if', async (req: Request, res: Response): Promise<voi
 /**
  * Continuous Attack Surface Monitoring Routes
  */
-scanRouter.post('/monitoring/register', (req: Request, res: Response): void => {
+scanRouter.post('/monitoring/register', async (req: Request, res: Response): Promise<void> => {
   try {
     const { url, frequency } = req.body;
     if (!url) {
       res.status(400).json({ success: false, error: 'Target URL is required.' });
+      return;
+    }
+    // The monitoring list is shared by the whole platform and probes targets on a schedule.
+    if (denyUnlessAdmin(req, res)) return;
+    const refusal = await gateRefusal(req, String(url));
+    if (refusal) {
+      res.status(403).json({ success: false, gateBlocked: true, error: refusal });
       return;
     }
     const status = ContinuousMonitoringService.registerTarget(url, frequency || 'DAILY');
@@ -2492,6 +2279,7 @@ scanRouter.post('/monitoring/register', (req: Request, res: Response): void => {
 
 scanRouter.get('/monitoring/targets', (req: Request, res: Response): void => {
   try {
+    if (denyUnlessAdmin(req, res)) return;
     const targets = ContinuousMonitoringService.getAllMonitoredTargets();
     res.status(200).json({ success: true, targets });
   } catch (error) {
@@ -2506,6 +2294,11 @@ scanRouter.post('/monitoring/run-pass', async (req: Request, res: Response): Pro
       res.status(400).json({ success: false, error: 'Target URL is required.' });
       return;
     }
+    const refusal = await gateRefusal(req, String(url));
+    if (refusal) {
+      res.status(403).json({ success: false, gateBlocked: true, error: refusal });
+      return;
+    }
     const result = await ContinuousMonitoringService.executeMonitoringPass(url);
     res.status(200).json({ success: true, result });
   } catch (error) {
@@ -2518,6 +2311,8 @@ scanRouter.post('/monitoring/run-pass', async (req: Request, res: Response): Pro
  */
 scanRouter.post('/alerts/configure', (req: Request, res: Response): void => {
   try {
+    // Alert channels are platform-wide: one user must not redirect everyone's alerts.
+    if (denyUnlessAdmin(req, res)) return;
     const updated = OmnichannelAlertService.configure(req.body);
     res.status(200).json({ success: true, config: updated });
   } catch (error) {
@@ -2527,6 +2322,7 @@ scanRouter.post('/alerts/configure', (req: Request, res: Response): void => {
 
 scanRouter.post('/alerts/test', async (req: Request, res: Response): Promise<void> => {
   try {
+    if (denyUnlessAdmin(req, res)) return;
     const { webhookUrl, channelType, targetUrl } = req.body;
     if (webhookUrl && channelType) {
       if (channelType === 'slack') OmnichannelAlertService.configure({ slackWebhookUrl: webhookUrl });
@@ -2563,6 +2359,14 @@ scanRouter.post('/alerts/test', async (req: Request, res: Response): Promise<voi
 scanRouter.post('/recon/js-scrape', async (req: Request, res: Response): Promise<void> => {
   try {
     const { scriptUrl, pageUrl, htmlContent } = req.body;
+    for (const u of [scriptUrl, pageUrl]) {
+      if (!u) continue;
+      const check = await validateTargetUrl(String(u));
+      if (!check.valid) {
+        res.status(403).json({ success: false, error: `URL blocked: ${check.error || 'internal or restricted address.'}` });
+        return;
+      }
+    }
     if (scriptUrl) {
       const result = await JsAstScraperService.scrapeScript(scriptUrl);
       res.status(200).json({ success: true, result });
@@ -2587,6 +2391,7 @@ scanRouter.post('/recon/js-scrape', async (req: Request, res: Response): Promise
 scanRouter.get('/:id/sarif', async (req: Request, res: Response): Promise<void> => {
   try {
     const scanId = Number(req.params.id);
+    if (await denyUnlessOwnsScan(req, res, scanId)) return;
     const scan = await prisma.scan.findUnique({
       where: { id: scanId },
       include: {
@@ -2602,7 +2407,7 @@ scanRouter.get('/:id/sarif', async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    const sarif = SarifExporterService.exportToSarif(scanId, scan.target?.url || 'https://target.local', scan.findings);
+    const sarif = SarifExporterService.exportToSarif(scanId, scan.target?.url || '', scan.findings);
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="sential-scan-${scanId}.sarif"`);
     res.status(200).json(sarif);
@@ -2614,6 +2419,7 @@ scanRouter.get('/:id/sarif', async (req: Request, res: Response): Promise<void> 
 scanRouter.post('/:id/security-gate', async (req: Request, res: Response): Promise<void> => {
   try {
     const scanId = Number(req.params.id);
+    if (await denyUnlessOwnsScan(req, res, scanId)) return;
     const scan = await prisma.scan.findUnique({
       where: { id: scanId },
       include: { findings: true },

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import dns from 'dns';
 import { prisma } from '../config/db';
 import { isDemoHost } from '../config/env';
+import { autoProjectFor } from '../utils/auto-project';
 
 const resolveTxtAsync = dns.promises.resolveTxt;
 const lookupAsync = dns.promises.lookup;
@@ -51,63 +52,51 @@ async function resolveAuditUserId(providedUserId?: number): Promise<number> {
 /**
  * 1. DNS Verification: Create / Retrieve DNS Challenge
  */
-export async function createDnsChallenge(targetUrl: string, userId?: number) {
+/**
+ * Finds the caller's own target for this host, or creates one in the caller's project for it.
+ * Never another user's target, and never a shared default project: an authorization belongs to
+ * the account that proved it.
+ */
+export async function userTargetFor(userId: number, targetUrl: string, method: 'DNS' | 'FILE' | 'WRITTEN') {
+  const url = /^https?:\/\//i.test(targetUrl) ? targetUrl : `https://${targetUrl}`;
+  const hostname = extractHostname(url);
+  const candidates = await prisma.target.findMany({
+    where: { url: { contains: hostname }, project: { userId } },
+    orderBy: { id: 'desc' },
+  });
+  const existing = candidates.find((t) => extractHostname(t.url) === hostname);
+  if (existing) return existing;
+
+  const projectId = await autoProjectFor(userId, url, false);
+  return prisma.target.create({
+    data: {
+      projectId,
+      name: hostname,
+      url,
+      targetType: 'URL',
+      environment: 'PRODUCTION',
+      isAuthorized: false,
+      authorizationMethod: method,
+      authorizationStatus: 'PENDING',
+      updatedAt: new Date(),
+    },
+  });
+}
+
+export async function createDnsChallenge(targetUrl: string, userId: number) {
   const hostname = extractHostname(targetUrl);
   const randomBytes = crypto.randomBytes(12).toString('hex');
   const token = `sential-verify=ns_${randomBytes}`;
   const recordName = `_sentinel-challenge.${hostname}`;
   const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
-  // Find or create target
-  let target = await prisma.target.findFirst({
-    where: { url: { contains: hostname } },
-    orderBy: { id: 'desc' },
-  });
-
-  if (!target) {
-    // Look up or create default project
-    let project = await prisma.project.findFirst({
-      orderBy: { id: 'asc' },
-    });
-    if (!project) {
-      const user = await prisma.user.findFirst() || await prisma.user.create({
-        data: {
-          name: 'Security Operator',
-          email: 'operator@sential.ai',
-          passwordHash: 'dummy',
-          role: 'ADMIN',
-          updatedAt: new Date(),
-        },
-      });
-      project = await prisma.project.create({
-        data: {
-          userId: user.id,
-          name: 'Primary Security Project',
-          updatedAt: new Date(),
-        },
-      });
-    }
-
-    target = await prisma.target.create({
-      data: {
-        projectId: project.id,
-        name: hostname,
-        url: targetUrl.startsWith('http') ? targetUrl : `https://${targetUrl}`,
-        targetType: 'URL',
-        environment: 'PRODUCTION',
-        isAuthorized: false,
-        authorizationMethod: 'DNS',
-        authorizationStatus: 'PENDING',
-        updatedAt: new Date(),
-      },
-    });
-  }
+  const target = await userTargetFor(userId, targetUrl, 'DNS');
 
   // Create verification record
   const verification = await prisma.authorizationVerification.create({
     data: {
       targetId: target.id,
-      userId: userId || null,
+      userId,
       method: 'DNS',
       status: 'PENDING',
       token,
@@ -134,7 +123,16 @@ export async function createDnsChallenge(targetUrl: string, userId?: number) {
 /**
  * 1. DNS Verification: Check TXT Record
  */
-export async function verifyDnsChallenge(targetId: number | string, customToken?: string) {
+/**
+ * True only when one TXT record is exactly the server-issued token. A record that merely contains
+ * it (or any other existing record) does not count.
+ */
+export function txtRecordsMatch(records: string[], expectedToken: string): boolean {
+  if (!expectedToken) return false;
+  return records.some((rec) => rec.trim() === expectedToken);
+}
+
+export async function verifyDnsChallenge(targetId: number | string) {
   const numericId = Number(targetId);
   const target = await prisma.target.findUnique({
     where: { id: numericId },
@@ -150,7 +148,9 @@ export async function verifyDnsChallenge(targetId: number | string, customToken?
     (a) => a.method === 'DNS' && (a.status === 'PENDING' || a.status === 'VERIFIED')
   );
 
-  const expectedToken = customToken || activeVerification?.dnsExpectedVal || activeVerification?.token;
+  // Only the token this server generated counts. A caller-supplied value would let anyone "verify"
+  // a domain by quoting one of its existing public TXT records (an SPF line, for example).
+  const expectedToken = activeVerification?.dnsExpectedVal || activeVerification?.token;
 
   if (!expectedToken) {
     throw new Error('No active DNS challenge found. Please generate a new DNS challenge token first.');
@@ -214,11 +214,8 @@ export async function verifyDnsChallenge(targetId: number | string, customToken?
       const flat = records.map((chunk) => chunk.join('')).map((t) => t.trim());
       encounteredTxtRecords.push(...flat);
 
-      for (const rec of flat) {
-        if (rec === expectedToken || rec.includes(expectedToken)) {
-          foundMatch = true;
-          break;
-        }
+      if (txtRecordsMatch(flat, expectedToken)) {
+        foundMatch = true;
       }
       if (foundMatch) break;
     } catch (err: any) {
@@ -275,7 +272,7 @@ export async function verifyDnsChallenge(targetId: number | string, customToken?
 /**
  * 2. Upload Verification File: Create Challenge
  */
-export async function createFileChallenge(targetUrl: string, userId?: number) {
+export async function createFileChallenge(targetUrl: string, userId: number) {
   const hostname = extractHostname(targetUrl);
   const randomHex = crypto.randomBytes(4).toString('hex');
   const token = `sential-token-${crypto.randomBytes(16).toString('hex')}`;
@@ -284,39 +281,12 @@ export async function createFileChallenge(targetUrl: string, userId?: number) {
   const fileContent = `sential-verification-token=${token}\ntarget=${targetUrl}\ncreated_at=${new Date().toISOString()}`;
   const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000); // 2 hours
 
-  let target = await prisma.target.findFirst({
-    where: { url: { contains: hostname } },
-    orderBy: { id: 'desc' },
-  });
-
-  if (!target) {
-    const project = await prisma.project.findFirst() || await prisma.project.create({
-      data: {
-        userId: 1,
-        name: 'Primary Security Project',
-        updatedAt: new Date(),
-      },
-    });
-
-    target = await prisma.target.create({
-      data: {
-        projectId: project.id,
-        name: hostname,
-        url: targetUrl.startsWith('http') ? targetUrl : `https://${targetUrl}`,
-        targetType: 'URL',
-        environment: 'PRODUCTION',
-        isAuthorized: false,
-        authorizationMethod: 'FILE',
-        authorizationStatus: 'PENDING',
-        updatedAt: new Date(),
-      },
-    });
-  }
+  const target = await userTargetFor(userId, targetUrl, 'FILE');
 
   const verification = await prisma.authorizationVerification.create({
     data: {
       targetId: target.id,
-      userId: userId || null,
+      userId,
       method: 'FILE',
       status: 'PENDING',
       token,
@@ -519,33 +489,20 @@ export async function verifyFileChallenge(targetId: number | string) {
 export async function submitWrittenAuthorization(params: {
   targetId: number | string;
   targetUrl: string;
-  userId?: number;
+  userId: number;
   ownerName: string;
   ownerTitle: string;
   letterFileUrl: string;
   scopeJson?: string;
 }) {
   const numericId = Number(params.targetId);
-  let target = await prisma.target.findUnique({
-    where: { id: numericId },
-  });
-
+  // The letter attaches to the caller's own target only.
+  const owned = numericId
+    ? await prisma.target.findFirst({ where: { id: numericId, project: { userId: params.userId } } })
+    : null;
+  const target = owned || (params.targetUrl ? await userTargetFor(params.userId, params.targetUrl, 'WRITTEN') : null);
   if (!target) {
-    const project = await prisma.project.findFirst() || await prisma.project.create({
-      data: { userId: 1, name: 'Security Project', updatedAt: new Date() },
-    });
-    target = await prisma.target.create({
-      data: {
-        projectId: project.id,
-        name: extractHostname(params.targetUrl),
-        url: params.targetUrl,
-        environment: 'PRODUCTION',
-        isAuthorized: false,
-        authorizationMethod: 'WRITTEN',
-        authorizationStatus: 'PENDING',
-        updatedAt: new Date(),
-      },
-    });
+    throw new Error('Target not found.');
   }
 
   const token = `auth-letter-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
@@ -553,7 +510,7 @@ export async function submitWrittenAuthorization(params: {
   const request = await prisma.authorizationVerification.create({
     data: {
       targetId: target.id,
-      userId: params.userId || null,
+      userId: params.userId,
       method: 'WRITTEN',
       status: 'PENDING',
       token,
@@ -705,7 +662,7 @@ export async function getAdminAuthorizationRequests(statusFilter?: string) {
 /**
  * 4. Authorization & Scope Gate Check
  */
-export async function checkAuthorizationGate(targetUrl: string, environment: string = 'PRODUCTION') {
+export async function checkAuthorizationGate(targetUrl: string, environment: string = 'PRODUCTION', userId?: number) {
   const normEnv = String(environment || '').toUpperCase();
   if (normEnv === 'DEVELOPMENT' || !targetUrl) {
     return {
@@ -720,8 +677,9 @@ export async function checkAuthorizationGate(targetUrl: string, environment: str
   // Match the EXACT host, not a substring. `contains` would let "douri.online.evil.com" ride on an
   // approval for "douri.online", and let any path or subdomain inherit it — an authorization bypass.
   // We pull candidate rows cheaply by substring, then keep only those whose real host equals ours.
+  // A domain is cleared for the account that proved it, not for every account on the platform.
   const rows = await prisma.target.findMany({
-    where: { url: { contains: hostname } },
+    where: { url: { contains: hostname }, ...(userId ? { project: { userId } } : {}) },
     orderBy: { id: 'desc' },
     include: { authorizations: { orderBy: { id: 'desc' } } },
   });

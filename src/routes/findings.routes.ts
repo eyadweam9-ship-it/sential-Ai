@@ -12,6 +12,24 @@ export const findingsRouter = Router();
 findingsRouter.use(requireAuth);
 
 /**
+ * The finding (with its scan and target) when the caller owns it or is an admin; otherwise sends
+ * 404 and returns null. A missing finding and someone else's finding answer the same way.
+ */
+async function ownedFindingOr404(req: AuthenticatedRequest, res: Response) {
+  const findingId = Number(req.params.id);
+  const user = req.user!;
+  const isAdmin = (user.role || '').toUpperCase() === 'ADMIN';
+  const finding = Number.isSafeInteger(findingId) && findingId > 0
+    ? await prisma.finding.findFirst({
+        where: { id: findingId, ...(isAdmin ? {} : { scan: { target: { project: { userId: user.id } } } }) },
+        include: { scan: { include: { target: true } } },
+      })
+    : null;
+  if (!finding) res.status(404).json({ success: false, error: 'Finding not found.' });
+  return finding;
+}
+
+/**
  * GET /api/findings/list
  * Filter unified findings by severity, toolName, status, or scanId
  */
@@ -523,110 +541,14 @@ findingsRouter.post('/:id/status', async (req: AuthenticatedRequest, res: Respon
 });
 
 /**
- * POST /api/findings/:id/triage
- * Human-in-the-loop review: set verification status (VERIFIED / UNVERIFIED /
- * NEEDS_REVIEW) and disposition (OPEN / FIXED / FALSE_POSITIVE / MUTED), with a
- * reviewer note. Marking FALSE_POSITIVE stores the fingerprint so identical
- * findings on later scans are auto-suppressed (learning loop).
- */
-findingsRouter.post('/:id/triage', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  try {
-    const findingId = Number(req.params.id);
-    const { verificationStatus, status, notes } = req.body;
-
-    const validVerify = ['VERIFIED', 'UNVERIFIED', 'NEEDS_REVIEW'];
-    const validStatus = ['OPEN', 'FIXED', 'FALSE_POSITIVE', 'MUTED'];
-    if (verificationStatus && !validVerify.includes(verificationStatus)) {
-      res.status(400).json({ success: false, error: `verificationStatus must be one of ${validVerify.join(', ')}.` });
-      return;
-    }
-    if (status && !validStatus.includes(status)) {
-      res.status(400).json({ success: false, error: `status must be one of ${validStatus.join(', ')}.` });
-      return;
-    }
-
-    const user = req.user;
-    const isAdmin = user && user.role && user.role.toUpperCase() === 'ADMIN';
-
-    const finding = await prisma.finding.findUnique({
-      where: { id: findingId },
-      include: { scan: { include: { target: { include: { project: true } } } } },
-    });
-    if (!finding) {
-      res.status(404).json({ success: false, error: 'Finding not found.' });
-      return;
-    }
-    if (user && !isAdmin && finding.scan?.target?.project?.userId && finding.scan.target.project.userId !== user.id) {
-      res.status(403).json({ success: false, error: 'Access denied: You do not have permission to triage this finding.' });
-      return;
-    }
-
-    const reviewer = user?.email || (user?.id ? `user_${user.id}` : 'unknown');
-    const updated = await prisma.finding.update({
-      where: { id: findingId },
-      data: {
-        ...(verificationStatus ? { verificationStatus } : {}),
-        ...(status ? { status } : {}),
-        reviewedBy: reviewer,
-        reviewNotes: notes ? String(notes).slice(0, 2000) : null,
-        reviewedAt: new Date(),
-      },
-    });
-
-    // Learning loop: remember confirmed false positives by fingerprint.
-    if (status === 'FALSE_POSITIVE' && finding.fingerprint) {
-      await prisma.falsePositiveSignature
-        .upsert({
-          where: { fingerprint: finding.fingerprint },
-          update: { reason: notes ? String(notes).slice(0, 500) : 'Marked false positive by reviewer', createdBy: reviewer },
-          create: {
-            fingerprint: finding.fingerprint,
-            reason: notes ? String(notes).slice(0, 500) : 'Marked false positive by reviewer',
-            createdBy: reviewer,
-          },
-        })
-        .catch(() => null);
-    } else if (status && status !== 'FALSE_POSITIVE' && finding.fingerprint) {
-      // Reviewer reversed an earlier false-positive decision — stop suppressing it.
-      await prisma.falsePositiveSignature
-        .deleteMany({ where: { fingerprint: finding.fingerprint } })
-        .catch(() => null);
-    }
-
-    if (user?.id) {
-      await prisma.auditLog
-        .create({
-          data: {
-            userId: user.id,
-            action: 'FINDING_TRIAGE',
-            details: `Finding #${findingId} triaged: status=${status || finding.status}, verification=${verificationStatus || finding.verificationStatus} by ${reviewer}.`,
-          },
-        })
-        .catch(() => null);
-    }
-
-    res.status(200).json({
-      success: true,
-      message: `Finding #${findingId} triaged.`,
-      finding: updated,
-    });
-  } catch (error) {
-    console.error('Triage finding error:', error);
-    res.status(500).json({ success: false, error: (error as Error).message });
-  }
-});
-
-/**
  * GET /api/findings/:id/patch
  * Synthesizes a unified diff and automated code fix for a vulnerability
  */
 findingsRouter.get('/:id/patch', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const findingId = Number(req.params.id);
-    if (!findingId || isNaN(findingId)) {
-      res.status(400).json({ success: false, error: 'Invalid finding ID.' });
-      return;
-    }
+    const owned = await ownedFindingOr404(req, res);
+    if (!owned) return;
+    const findingId = owned.id;
 
     const patch = await GitRemediationService.generatePatch(findingId);
     if (!patch) {
@@ -646,11 +568,10 @@ findingsRouter.get('/:id/patch', async (req: AuthenticatedRequest, res: Response
  */
 findingsRouter.post('/:id/apply-fix', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const findingId = Number(req.params.id);
-    if (!findingId || isNaN(findingId)) {
-      res.status(400).json({ success: false, error: 'Invalid finding ID.' });
-      return;
-    }
+    // Writes to a source file on disk, so only the finding's owner (or an admin) may trigger it.
+    const owned = await ownedFindingOr404(req, res);
+    if (!owned) return;
+    const findingId = owned.id;
 
     const result = await GitRemediationService.applyPatchToFile(findingId);
     if (!result.success) {
@@ -670,17 +591,10 @@ findingsRouter.post('/:id/apply-fix', async (req: AuthenticatedRequest, res: Res
  */
 findingsRouter.get('/:id/config-patch', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const findingId = Number(req.params.id);
     const platform = (req.query.platform as any) || 'nginx';
-    const finding = await prisma.finding.findUnique({
-      where: { id: findingId },
-      include: { scan: { include: { target: true } } },
-    });
-    if (!finding) {
-      res.status(404).json({ success: false, error: 'Finding not found.' });
-      return;
-    }
-    const targetUrl = finding.scan?.target?.url || 'https://target-domain.com';
+    const finding = await ownedFindingOr404(req, res);
+    if (!finding) return;
+    const targetUrl = finding.scan?.target?.url || '(target not recorded)';
     const patch = PlatformPatchService.generatePlatformPatch(finding.title, finding.cwe || 'CWE-693', targetUrl, platform);
     res.json({ success: true, platform, ...patch });
   } catch (error) {
@@ -694,17 +608,10 @@ findingsRouter.get('/:id/config-patch', async (req: AuthenticatedRequest, res: R
  */
 findingsRouter.get('/:id/download-patch', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
-    const findingId = Number(req.params.id);
     const platform = (req.query.platform as any) || 'nginx';
-    const finding = await prisma.finding.findUnique({
-      where: { id: findingId },
-      include: { scan: { include: { target: true } } },
-    });
-    if (!finding) {
-      res.status(404).send('Finding not found');
-      return;
-    }
-    const targetUrl = finding.scan?.target?.url || 'https://target-domain.com';
+    const finding = await ownedFindingOr404(req, res);
+    if (!finding) return;
+    const targetUrl = finding.scan?.target?.url || '(target not recorded)';
     const patch = PlatformPatchService.generatePlatformPatch(finding.title, finding.cwe || 'CWE-693', targetUrl, platform);
 
     res.setHeader('Content-Type', patch.contentType);

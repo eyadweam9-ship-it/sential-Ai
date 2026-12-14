@@ -251,7 +251,7 @@ You can ask me anything: "How to upload code?", "What are the steps?", "Staging 
     } else {
       return `### Sential AI Complete Assessment Lifecycle (Steps 1 to 7):
 
-* **Step 1: Assessment Type:** Choose **Scan Only** (pure auditing) or **Scan, Fix & Retest** (automated patch generation & delta retesting).
+* **Step 1: Assessment Type:** Choose **Scan Only** (pure auditing) or **Scan, Fix & Retest** (fix suggestions, then a rescan to check them).
 * **Step 2: Target & Environment:**
   * **Development:** Upload project ZIP/folder for SAST code audits.
   * **Staging:** Deep active testing on pre-production URLs (25-50 req/s).
@@ -513,23 +513,21 @@ Accessible via \`/admin/dashboard.html\` with 4 organized tab views:
   // ==========================================
   if (has('اعاده فحص', 'اعادة فحص', 'retest', 'rescan', 'تاكيد الاصلاح', 'تاكيد الترقيع', 'verify fix')) {
     if (isArabic) {
-      return `### ميزة إعادة الاختبار والتحقق التلقائي (Retest & Delta Verification):
+      return `### إعادة الفحص (Retest / Rescan):
 
-عند الضغط على زر **Verify & Retest** بجانب أي ثغرة أو فحص:
-1. يقوم المحرك بإنشاء فحص جديد معزول لنفس الهدف.
-2. يتم تشغيل نفس الـ Payloads التي اكتشفت الثغرة في المرة الأولى.
-3. يقوم محرك **Delta Comparison Engine** بمقارنة النتيجة مع الفحص السابق (Baseline):
-   * إذا لم تستجب الثغرة، يتم تعليمها تلقائياً كـ **RESOLVED (تم الإصلاح)**.
-   * إذا ظلت موجودة، تُسجل كـ **REGRESSION / UNRESOLVED** مع إشعار بالسبب.`;
+في صفحة الثغرات (Security findings) اضغط زر **Retest (Rescan)** فوق:
+1. المنصة بتعمل فحص جديد لنفس الهدف (بشرط إن الهدف لسه مُصرَّح بفحصه).
+2. الفحص الجديد بيشغّل نفس الأدوات من الأول ويطلع نتايجه في سجل الفحوصات (Scan history).
+3. تقدر تقارن نتايج الفحص الجديد بالقديم: لو الثغرة مبقتش ظاهرة يبقى الإصلاح اشتغل.
+* *ملاحظة:* المنصة مش بتغيّر حالة الثغرة القديمة لـ "تم الإصلاح" لوحدها؛ لو صلحتها علّمها **Fixed** بنفسك.`;
     } else {
-      return `### Automated Retesting & Delta Verification:
+      return `### Retest (Rescan):
 
-Clicking **Verify & Retest** executes an automated verification workflow:
-1. An isolated scan is dispatched against the target endpoint.
-2. The exact trigger payload is replayed.
-3. The **Delta Comparison Engine** compares against the historical baseline:
-   * If remediated, the finding status transitions to **RESOLVED**.
-   * If vulnerable, it is flagged as **UNRESOLVED** with regression details.`;
+On the Security findings page, click **Retest (Rescan)** at the top:
+1. The platform starts a new scan of the same target (the target must still be authorized).
+2. The new scan runs the same tools again and appears in your Scan history.
+3. Compare its results with the earlier scan: if the finding no longer appears, the fix worked.
+* *Note:* the platform does not change the old finding to "Fixed" by itself; mark it **Fixed** yourself once it is resolved.`;
     }
   }
 
@@ -577,7 +575,7 @@ Clicking **Verify & Retest** executes an automated verification workflow:
 3. **تطبيق الإصلاح:**
    * اضغط على زر **Copy Patch** لنسخ الكود واستبداله في مشروعك.
 4. **إعادة التحقق:**
-   * اضغط على زر **Verify & Retest** وسيقوم الفاحص تلقائياً بإعادة اختبار نفس المكان والتأكد من إغلاق الثغرة تماماً!
+   * ارجع لصفحة الثغرات واضغط **Retest (Rescan)** عشان تعمل فحص جديد وتتأكد إن الثغرة مبقتش بتظهر.
 * *ملاحظة:* يمكنك أن تكتب لي اسم أي ثغرة الآن وسأعطيك كود الإصلاح المباشر لها بلغة مشروعك!`;
     } else {
       return `### How to Remediate Detected Vulnerabilities:
@@ -585,7 +583,7 @@ Clicking **Verify & Retest** executes an automated verification workflow:
 1. **Navigate to Finding Details (Step 6):** Click any finding row in the Dashboard.
 2. **Review the Automated Git Diff Patch:** Inspect the affected file path and exact line numbers with side-by-side vulnerable vs. secured code snippets.
 3. **Apply the Patch:** Click **Copy Patch** and paste it into your codebase.
-4. **Verify Remediation:** Click **Verify & Retest** to trigger an automated delta re-audit confirming the patch resolves the flaw.`;
+4. **Verify Remediation:** Back on the findings page, click **Retest (Rescan)** to run a new scan and check that the finding no longer appears.`;
     }
   }
 

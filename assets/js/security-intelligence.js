@@ -191,7 +191,7 @@
         const checkboxes = document.querySelectorAll('.what-if-checkbox:checked');
         const ids = Array.from(checkboxes).map(cb => parseInt(cb.value, 10));
         try {
-            const res = await fetch(`/api/scan/${scanId}/what-if`, {
+            const res = await fetch(`/api/scans/${scanId}/what-if`, {
                 method: 'POST',
                 headers: (window.API ? API.authHeaders({ 'Content-Type': 'application/json' }) : { 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ fixedFindingIds: ids }),
@@ -266,7 +266,7 @@
         showToast('Compiling security intent and running test probes...', 'info');
 
         try {
-            const res = await fetch('/api/scan/intent/compile-and-test', {
+            const res = await fetch('/api/scans/intent/compile-and-test', {
                 method: 'POST',
                 headers: (window.API ? API.authHeaders({ 'Content-Type': 'application/json' }) : { 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ targetUrl, intentText: text }),
@@ -359,7 +359,7 @@
         const targetUrl = this.scanState.url || 'https://demo.sential-ai.internal';
         showToast('Running active attack surface drift sweep...', 'info');
         try {
-            const res = await fetch('/api/scan/monitoring/run-pass', {
+            const res = await fetch('/api/scans/monitoring/run-pass', {
                 method: 'POST',
                 headers: (window.API ? API.authHeaders({ 'Content-Type': 'application/json' }) : { 'Content-Type': 'application/json' }),
                 body: JSON.stringify({ url: targetUrl }),
@@ -430,7 +430,7 @@
 
         showToast('Dispatching test alert card across configured webhooks...', 'info');
         try {
-            const res = await fetch('/api/scan/alerts/test', {
+            const res = await fetch('/api/scans/alerts/test', {
                 method: 'POST',
                 headers: (window.API ? API.authHeaders({ 'Content-Type': 'application/json' }) : { 'Content-Type': 'application/json' }),
                 body: JSON.stringify({
