@@ -2,7 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import { SecurityToolAdapter, ToolInput, ToolExecutionResult, RawToolFinding, SeverityLevel } from './security-tool.interface';
 import { ToolLocator } from '../scanner/tool-locator';
-import { runProcess, lastLines } from '../scanner/process-runner';
+import { runProcess, lastLines, ProcessResult } from '../scanner/process-runner';
+import { runInWsl, wslHasTool, toWslPath, fromWslPath, WSL_DISTRO } from '../scanner/wsl';
 import { resultsDir, notInstalled, skipped, ok, failed, hasSource } from '../scanner/adapter-helpers';
 
 /**
@@ -18,25 +19,46 @@ export class SemgrepAdapter implements SecurityToolAdapter {
   private rulesDir = path.join(__dirname, '..', 'scanner', 'semgrep-rules');
 
   async isAvailable(): Promise<boolean> {
-    return ToolLocator.semgrep() !== null;
+    return ToolLocator.semgrep() !== null || (await wslHasTool('semgrep'));
+  }
+
+  private scanArgs(rulesDir: string, outPath: string, sourcePath: string): string[] {
+    return ['scan', '--config', rulesDir, '--json', '--output', outPath, '--quiet', '--no-git-ignore', '--timeout', '30', '--max-target-bytes', '2000000', '--disable-version-check', '--metrics', 'off', sourcePath];
   }
 
   async run(input: ToolInput): Promise<ToolExecutionResult> {
     const started = Date.now();
-    const bin = ToolLocator.semgrep();
-    if (!bin) return notInstalled(this.name, this.version, started, 'Run scripts/install-tools.ps1 to enable it.');
     if (!hasSource(input.sourcePath)) return skipped(this.name, this.version, started, 'No source code was provided for static analysis.');
 
     const dir = resultsDir('semgrep');
     const outPath = path.join(dir, `scan-${input.scanId}.json`);
-    const run = await runProcess(
-      bin,
-      ['scan', '--config', this.rulesDir, '--json', '--output', outPath, '--quiet', '--no-git-ignore', '--timeout', '30', '--max-target-bytes', '2000000', '--disable-version-check', '--metrics', 'off', input.sourcePath],
-      { timeoutMs: input.timeoutMs ?? 240_000, env: { SEMGREP_SEND_METRICS: 'off', HOME: dir, PYTHONUTF8: '1' } }
-    );
-    // The binary was found above, so a start error means the OS blocked it from launching
-    // (Smart App Control / antivirus on Windows), not that it is missing. Report an honest skip.
-    if (run.startError) return skipped(this.name, this.version, started, `${this.name} is installed but the operating system blocked it from launching (${lastLines(run.startError) || run.startError}). This is usually Windows Smart App Control or antivirus; it is an environment limit, not a scan failure.`);
+    try { fs.rmSync(outPath, { force: true }); } catch { /* stale result from an earlier run */ }
+    const timeoutMs = input.timeoutMs ?? 240_000;
+
+    const bin = ToolLocator.semgrep();
+    let run: ProcessResult | null = null;
+    let blockedReason = '';
+    if (bin) {
+      run = await runProcess(bin, this.scanArgs(this.rulesDir, outPath, input.sourcePath),
+        { timeoutMs, env: { SEMGREP_SEND_METRICS: 'off', HOME: dir, PYTHONUTF8: '1' } });
+      // The binary exists, so a start error means the OS blocked it (Smart App Control / antivirus).
+      if (run.startError) { blockedReason = lastLines(run.startError) || run.startError; run = null; }
+    }
+
+    // Native Semgrep missing or blocked by Windows: run the Linux build inside WSL instead.
+    let via = 'native';
+    if (!run && (await wslHasTool('semgrep'))) {
+      via = 'wsl';
+      run = await runInWsl('semgrep', this.scanArgs(toWslPath(this.rulesDir), toWslPath(outPath), toWslPath(input.sourcePath)),
+        { SEMGREP_SEND_METRICS: 'off', HOME: '/tmp/sential-semgrep' }, { timeoutMs });
+      if (run.startError) { blockedReason = `WSL: ${lastLines(run.startError) || run.startError}`; run = null; }
+    }
+
+    if (!run) {
+      if (!bin && !blockedReason) return notInstalled(this.name, this.version, started, 'Run scripts/install-tools.ps1, or install Semgrep inside WSL (see scripts/setup-wsl-tools.sh).');
+      return skipped(this.name, this.version, started, `${this.name} is installed but the operating system blocked it from launching (${blockedReason}). This is usually Windows Smart App Control or antivirus; install WSL + Ubuntu and run scripts/setup-wsl-tools.sh so it runs inside Linux instead.`);
+    }
+    if (via === 'wsl') console.log(`[SEMGREP] Native binary unavailable on Windows; ran inside WSL (${WSL_DISTRO}).`);
 
     const findings = this.parse(outPath, input.sourcePath);
     if (run.timedOut) return failed(this.name, this.version, started, findings, 'Timed out.', 124, outPath);
@@ -52,7 +74,8 @@ export class SemgrepAdapter implements SecurityToolAdapter {
     const findings: RawToolFinding[] = [];
     const seen = new Set<string>();
     for (const r of doc?.results || []) {
-      const file = path.relative(root, r.path || '').replace(/\\/g, '/') || r.path;
+      // Paths come back as /mnt/<drive>/... when Semgrep ran inside WSL.
+      const file = path.relative(root, fromWslPath(r.path || '')).replace(/\\/g, '/') || r.path;
       const extra = r.extra || {};
       const meta = extra.metadata || {};
       const key = `${r.check_id}:${file}:${r.start?.line}`;
