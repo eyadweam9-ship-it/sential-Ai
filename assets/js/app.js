@@ -613,6 +613,11 @@ const App = {
     },
 
     navigate(viewName, updateHash = true) {
+        // Projects live inside Settings as a tab, not as a standalone view.
+        if (viewName === 'projects') {
+            this.settingsTab = 'projects';
+            viewName = 'settings';
+        }
         // Enforce sequential progression, but if a scan is completed or findings exist, all steps are unlocked
         if (this.scanState) {
             if (this.scanState.status === 'completed' || this.scanState.progress >= 100 || (this.findingsData && this.findingsData.length > 0)) {
@@ -698,8 +703,7 @@ const App = {
             this.startProgressPolling();
         } else if (this.currentView === 'settings') {
             this.loadScanHistory();
-        } else if (this.currentView === 'projects') {
-            this.loadProjects();
+            if (this.settingsTab === 'projects') this.loadProjects();
         } else if (this.currentView === 'scope') {
             this.ensureAuthLoaded();
         } else if (this.currentView === 'report') {
@@ -1342,8 +1346,7 @@ const App = {
         const user = this.getCurrentUser();
         const currentStepObj = STEPS.find(s => s.id === this.currentView) || 
             (this.currentView === 'finding' ? { label: 'Finding Details', step: 6, icon: 'code' } : 
-            (this.currentView === 'settings' ? { label: 'Settings & History', step: '—', icon: 'settings' } :
-            (this.currentView === 'projects' ? { label: 'Projects', step: '—', icon: 'folder' } : STEPS[0])));
+            (this.currentView === 'settings' ? { label: 'Settings & History', step: '—', icon: 'settings' } : STEPS[0]));
         const initials = user.name ? user.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() : 'CU';
 
         return `
@@ -1364,18 +1367,6 @@ const App = {
                             <span>New Assessment</span>
                         </button>
                     </div>
-
-                    <div class="nav-label">Workspace</div>
-                    <nav class="side-nav">
-                        <button class="${this.currentView === 'projects' ? 'active' : ''}" onclick="App.navigate('projects')">
-                            <span class="nav-icon">${Icons.get('folder', 'size-4')}</span>
-                            <span>
-                                <b>Projects</b>
-                                <small>Manage projects</small>
-                            </span>
-                            ${this.currentView === 'projects' ? '<span class="active-dot"></span>' : ''}
-                        </button>
-                    </nav>
 
                     <div class="nav-label">Assessment flow</div>
                     <nav class="side-nav" id="sidebar-step-nav">
@@ -1495,7 +1486,6 @@ const App = {
             case 'finding': return this.renderFindingDetail();
             case 'report': return this.renderReport();
             case 'settings': return this.renderSettingsView();
-            case 'projects': return this.renderProjectsView();
             default: return this.renderDashboard();
         }
     },
@@ -7100,13 +7090,6 @@ server {
     // =========================================================
     renderProjectsView() {
         return `
-            <div class="settings-full-wrap">
-                <div class="settings-compact-header">
-                    <div class="eyebrow">WORKSPACE</div>
-                    <h1>Projects</h1>
-                    <p>Group your assessments by application. Each project holds its own targets and scans.</p>
-                </div>
-
                 <div class="settings-full-card" style="margin-bottom: 1rem;">
                     <div class="settings-full-card-header">
                         <div>
@@ -7141,7 +7124,6 @@ server {
                         <div style="padding: 1.5rem; text-align: center; color: var(--text-muted, #64748b); font-size: 0.85rem;">Loading projects…</div>
                     </div>
                 </div>
-            </div>
         `;
     },
 
@@ -7273,6 +7255,10 @@ server {
                         <span>Assessment Chats</span>
                         <span class="settings-full-badge" id="history-pill-count">${historyList.length}</span>
                     </button>
+                    <button type="button" class="settings-full-tab ${tab === 'projects' ? 'active' : ''}" onclick="App.setSettingsTab('projects')">
+                        ${Icons.get('folder', 'size-4')}
+                        <span>Projects</span>
+                    </button>
                     <button type="button" class="settings-full-tab ${tab === 'profile' ? 'active' : ''}" onclick="App.setSettingsTab('profile')">
                         ${Icons.get('user', 'size-4')}
                         <span>Account &amp; Credentials</span>
@@ -7305,6 +7291,9 @@ server {
                         </div>
                     </div>
                 ` : ''}
+
+                <!-- Tab: Projects (workspace project management) -->
+                ${tab === 'projects' ? this.renderProjectsView() : ''}
 
                 <!-- Tab 2: Account (Client Info with Compact Colorful Tiles) -->
                 ${tab === 'profile' ? `

@@ -5376,6 +5376,7 @@ html[data-theme="dark"] .discovery-modal-close:hover {
 
 /* Settings & History */
 html[data-theme="dark"] .settings-full-card-header {
+    background: transparent !important;
     border-bottom: 1px solid #1c273e !important;
 }
 html[data-theme="dark"] .history-item-colorful-row {
