@@ -104,6 +104,31 @@ const STEPS = [
     { id: 'report', label: 'Assessment Report', step: 7, icon: 'file' }
 ];
 
+/**
+ * What each engine really is and does. WHATWEB and TESTSSL keep their internal ids (old scans are
+ * stored under them) but are our own built-in checks, not the WhatWeb / testssl.sh programs.
+ */
+const TOOL_INFO = {
+    OWASP_ZAP: { label: 'OWASP ZAP', desc: 'Dynamic testing of the live site: spider plus passive checks; active attack rules run only off production.' },
+    NUCLEI: { label: 'Nuclei', desc: 'Template-based checks for exposed panels, misconfigurations and known CVEs.' },
+    WPSCAN: { label: 'WPScan', desc: 'WordPress checks; looks up vulnerable plugins and themes and exposed config or database backups when a WPScan API token is set.' },
+    WHATWEB: { label: 'Tech Fingerprint (built-in)', desc: 'Our own check: identifies the server, language, framework, CMS and client libraries from one safe request, and flags leaked version banners.' },
+    TESTSSL: { label: 'TLS Auditor (built-in)', desc: 'Our own check: opens a real TLS connection and reports expired, soon-to-expire or self-signed certificates and deprecated protocol versions.' },
+    SEMGREP: { label: 'Semgrep', desc: 'Static analysis of the source code with pattern rules for injection, unsafe calls and weak crypto.' },
+    CODEQL: { label: 'CodeQL', desc: 'Data-flow analysis that traces user input through the code to a dangerous call.' },
+    GITLEAKS: { label: 'Gitleaks', desc: 'Secret scanner for exposed API keys, tokens and credentials.' },
+    TRIVY: { label: 'Trivy', desc: 'Known CVEs in the project dependencies, plus exposed secrets.' },
+    OSV_SCANNER: { label: 'OSV-Scanner', desc: 'Checks dependency lock files against the OSV advisory database.' },
+    CHECKOV: { label: 'Checkov', desc: 'Infrastructure-as-code checks for Dockerfiles, Compose, Kubernetes and Terraform files.' },
+    NPM_AUDIT: { label: 'npm audit', desc: 'Checks package-lock.json against the npm advisory database.' },
+};
+
+/** Display name for a stored tool id, including merged ones such as "SEMGREP & CODEQL". */
+function toolLabel(toolName, fallback = '—') {
+    if (!toolName) return fallback;
+    return String(toolName).split(/\s*&\s*/).map((t) => (TOOL_INFO[t] ? TOOL_INFO[t].label : t)).join(' & ');
+}
+
 
 const App = {
     currentView: 'welcome',
@@ -4370,8 +4395,8 @@ const App = {
                             <div class="stage" id="prog-stage-WHATWEB">
                                 <span class="stage-marker" id="prog-marker-WHATWEB">4</span>
                                 <div>
-                                    <b>WhatWeb (Recon &amp; WAF)</b>
-                                    <p id="prog-desc-WHATWEB">Fingerprinting technologies, WAF barriers &amp; server stacks</p>
+                                    <b>Tech Fingerprint (built-in)</b>
+                                    <p id="prog-desc-WHATWEB">Identifying the server, framework, CMS &amp; libraries (our own check)</p>
                                 </div>
                                 <span class="status" id="prog-badge-WHATWEB" style="color:#64748b;">Pending</span>
                             </div>
@@ -4379,8 +4404,8 @@ const App = {
                             <div class="stage" id="prog-stage-TESTSSL">
                                 <span class="stage-marker" id="prog-marker-TESTSSL">5</span>
                                 <div>
-                                    <b>TestSSL (Transport &amp; Headers)</b>
-                                    <p id="prog-desc-TESTSSL">Auditing TLS cipher suites, HSTS, and defense headers</p>
+                                    <b>TLS Auditor (built-in)</b>
+                                    <p id="prog-desc-TESTSSL">Checking the certificate and TLS protocol version (our own check)</p>
                                 </div>
                                 <span class="status" id="prog-badge-TESTSSL" style="color:#64748b;">Pending</span>
                             </div>
@@ -5001,16 +5026,16 @@ const App = {
 
                         <div class="tool-matrix-tile" id="tile-tool-WHATWEB" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
                             <div>
-                                <div style="font-size:12px; font-weight:700; color:#1e293b;">WhatWeb</div>
-                                <small style="color:#64748b; font-size:10px;">Recon &amp; WAF</small>
+                                <div style="font-size:12px; font-weight:700; color:#1e293b;">Tech Fingerprint</div>
+                                <small style="color:#64748b; font-size:10px;">Built-in · stack detection</small>
                             </div>
                             <span class="tool-status-pill badge" id="pill-WHATWEB" style="font-size:10px; padding:2px 7px; border-radius:9999px; background:#f1f5f9; color:#475569; font-weight:700;">Pending</span>
                         </div>
 
                         <div class="tool-matrix-tile" id="tile-tool-TESTSSL" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
                             <div>
-                                <div style="font-size:12px; font-weight:700; color:#1e293b;">TestSSL</div>
-                                <small style="color:#64748b; font-size:10px;">Transport &amp; TLS</small>
+                                <div style="font-size:12px; font-weight:700; color:#1e293b;">TLS Auditor</div>
+                                <small style="color:#64748b; font-size:10px;">Built-in · certificate &amp; protocol</small>
                             </div>
                             <span class="tool-status-pill badge" id="pill-TESTSSL" style="font-size:10px; padding:2px 7px; border-radius:9999px; background:#f1f5f9; color:#475569; font-weight:700;">Pending</span>
                         </div>
@@ -5962,8 +5987,8 @@ const App = {
         const reqCode = (finding.evidences && finding.evidences[0]?.rawSnippet)
                      || finding.request_code
                      || (isWebLoc
-                         ? `${method} ${cleanEndpoint} HTTP/1.1\nHost: ${this.currentTargetLabel()}\nTool: ${finding.toolName || 'Engine'}\nRule: ${finding.sourceRuleId || '—'}`
-                         : `File: ${cleanEndpoint}\nProject: ${this.currentTargetLabel()}\nTool: ${finding.toolName || 'Engine'}\nRule: ${finding.sourceRuleId || '—'}`);
+                         ? `${method} ${cleanEndpoint} HTTP/1.1\nHost: ${this.currentTargetLabel()}\nTool: ${toolLabel(finding.toolName, 'Engine')}\nRule: ${finding.sourceRuleId || '—'}`
+                         : `File: ${cleanEndpoint}\nProject: ${this.currentTargetLabel()}\nTool: ${toolLabel(finding.toolName, 'Engine')}\nRule: ${finding.sourceRuleId || '—'}`);
 
         const resCode = (finding.aiAnalyses && finding.aiAnalyses[0]?.evidenceExplanation)
                      || (finding.evidences && finding.evidences[0]?.evidenceSummary)
@@ -6358,7 +6383,7 @@ server {
             if (remBox) remBox.textContent = (f.aiAnalyses && f.aiAnalyses[0]?.recommendedRemediation) || f.remediation || 'Ensure secure configurations and input sanitization.';
 
             const reqEl = document.getElementById('finding-evidence-request');
-            if (reqEl) reqEl.textContent = (f.evidences && f.evidences[0]?.rawSnippet) || `Target Endpoint / File: ${targetLoc}\nTool: ${f.toolName || 'DAST'}\nRule: ${f.sourceRuleId || 'N/A'}`;
+            if (reqEl) reqEl.textContent = (f.evidences && f.evidences[0]?.rawSnippet) || `Target Endpoint / File: ${targetLoc}\nTool: ${toolLabel(f.toolName, 'Engine')}\nRule: ${f.sourceRuleId || 'N/A'}`;
 
             const resEl = document.getElementById('finding-evidence-response');
             if (resEl) resEl.textContent = (f.aiAnalyses && f.aiAnalyses[0]?.evidenceExplanation) || (f.evidences && f.evidences[0]?.evidenceSummary) || f.remediation || 'No additional evidence was recorded for this finding.';
@@ -6554,90 +6579,7 @@ server {
                     </p>
 
                     <div class="report-tools-grid">
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>OWASP ZAP</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>Dynamic Application Security Testing (DAST) inspecting runtime HTTP routes, security headers, cookies, and injection vectors.</small>
-                        </div>
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>Nuclei</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>Fast template-based DAST vulnerability scanner for exposed admin panels, cloud configuration errors, and CVEs.</small>
-                        </div>
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>WPScan</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>CMS &amp; framework security auditor checking WordPress REST APIs, XML-RPC, backup configs, and exposed framework logs.</small>
-                        </div>
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>WhatWeb</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>Technology stack, WAF (Cloudflare/AWS), reverse proxy, and framework fingerprinting detecting version disclosure vectors.</small>
-                        </div>
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>TestSSL</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>Transport layer, TLS cipher suite, and modern HTTP header auditor verifying HSTS subdomains, XFO, nosniff, and Permissions-Policy.</small>
-                        </div>
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>Semgrep</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>Static Application Security Testing (SAST) analyzing code syntax trees, AST injection patterns, and DOM sinks.</small>
-                        </div>
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>CodeQL</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>Advanced data-flow &amp; taint-tracking engine tracing untrusted input paths (Source -> Sanitizer -> Dangerous Sink).</small>
-                        </div>
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>Gitleaks</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>High-entropy secret scanner detecting exposed API keys, private tokens, credentials, and sensitive configurations.</small>
-                        </div>
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>Trivy</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>Container image, infrastructure-as-code, and dependency vulnerability scanner targeting published CVEs.</small>
-                        </div>
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>OSV-Scanner</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>Google Open Source Vulnerabilities (OSV) intelligence engine verifying dependencies against GHSA and CVE databases.</small>
-                        </div>
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>Checkov</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>Infrastructure-as-Code (IaC) scanner auditing Dockerfiles, Kubernetes manifests, and cloud reverse proxy configurations.</small>
-                        </div>
-                        <div class="report-tool-box">
-                            <div class="report-tool-head">
-                                <b>npm audit</b>
-                                <span class="tool-status-pill badge" style="background:#ecfdf5; color:#047857;">Completed</span>
-                            </div>
-                            <small>Node.js supply chain auditor verifying package lockfiles against the official advisory database.</small>
-                        </div>
+                        ${this.renderReportToolBoxes()}
                         <div class="report-tool-box" style="border-color:#bfdbfe; background:#eff6ff;">
                             <div class="report-tool-head">
                                 <b style="color:#1d4ed8;">AI Threat Intelligence</b>
@@ -6696,7 +6638,7 @@ server {
                             const sev = (f.severity || f.sev || 'Medium').toUpperCase();
                             const sevLower = sev.toLowerCase();
                             const cweLabel = f.cwe || f.cwe_id || f.category || f.type || 'CWE n/a';
-                            const toolLabel = f.toolName || 'DAST';
+                            const toolName = toolLabel(f.toolName, 'Engine');
                             const locationStr = (f.evidences && f.evidences[0] && (f.evidences[0].url || f.evidences[0].filePath))
                                 || f.endpoint
                                 || f.filePath
@@ -6719,7 +6661,7 @@ server {
                                             <div>
                                                 <h3 class="report-finding-title">${escapeHtml(f.title)}</h3>
                                                 <div class="flex items-center gap-2 mt-1.5 flex-wrap">
-                                                    <span class="mono-tag" style="background:#eff6ff; color:#2563eb; font-weight:700;">${escapeHtml(toolLabel)}</span>
+                                                    <span class="mono-tag" style="background:#eff6ff; color:#2563eb; font-weight:700;">${escapeHtml(toolName)}</span>
                                                     <span class="mono-tag">${escapeHtml(cweLabel)}</span>
                                                     <span class="report-location-tag">${escapeHtml(locationStr)}${escapeHtml(lineInfo)}</span>
                                                 </div>
@@ -6802,6 +6744,45 @@ server {
         `;
     },
 
+    /**
+     * The report's tool list, built from this scan's real tasks: each tool shows the status it
+     * actually ended with (and the reason when it was skipped or failed), never a fixed "Completed".
+     * WHATWEB and TESTSSL are our own built-in checks, so they are named as such.
+     */
+    renderReportToolBoxes() {
+        const forThisScan = this.scanState.reportTasksScanId && this.scanState.reportTasksScanId === this.scanState.currentScanId;
+        const tasks = forThisScan && Array.isArray(this.scanState.reportTasks) ? this.scanState.reportTasks : null;
+        if (!tasks) {
+            return '<p class="report-lead" style="grid-column:1/-1;">Loading the tools that ran in this scan…</p>';
+        }
+        if (tasks.length === 0) {
+            return '<p class="report-lead" style="grid-column:1/-1;">No tool runs were recorded for this scan.</p>';
+        }
+        const styles = {
+            COMPLETED: ['Completed', '#ecfdf5', '#047857'],
+            SKIPPED: ['Skipped', '#f1f5f9', '#64748b'],
+            FAILED: ['Failed', '#fef2f2', '#b91c1c'],
+            TIMED_OUT: ['Timed out', '#fef2f2', '#b91c1c'],
+            CANCELLED: ['Cancelled', '#f1f5f9', '#475569'],
+            RUNNING: ['Running', '#eff6ff', '#1d4ed8'],
+        };
+        return tasks.map((task) => {
+            const info = TOOL_INFO[task.toolName] || { label: task.toolName, desc: '' };
+            const [text, bg, fg] = styles[task.status] || [task.status ? task.status.charAt(0) + task.status.slice(1).toLowerCase() : 'Pending', '#f1f5f9', '#475569'];
+            const reason = task.status !== 'COMPLETED' && task.errorMessage
+                ? `<small style="display:block; margin-top:4px; color:#94a3b8;">${escapeHtml(String(task.errorMessage).slice(0, 160))}</small>`
+                : '';
+            return `
+                        <div class="report-tool-box">
+                            <div class="report-tool-head">
+                                <b>${escapeHtml(info.label)}</b>
+                                <span class="tool-status-pill badge" style="background:${bg}; color:${fg};">${escapeHtml(text)}</span>
+                            </div>
+                            <small>${escapeHtml(info.desc)}</small>${reason}
+                        </div>`;
+        }).join('');
+    },
+
     async loadReportData() {
         this.scanState.maxUnlockedStep = 7;
         try { sessionStorage.setItem('sential_max_unlocked_step', '7'); } catch (e) {}
@@ -6823,6 +6804,12 @@ server {
                 const res = await API.getScanReport(scanId);
                 if (res && res.report && res.report.scan) {
                     const scan = res.report.scan;
+                    // Re-render once when this scan's task list first arrives (render() calls this
+                    // loader again, but the scan id then matches, so there is no loop).
+                    const hadTasks = this.scanState.reportTasksScanId === scanId;
+                    this.scanState.reportTasks = Array.isArray(scan.tasks) ? scan.tasks : [];
+                    this.scanState.reportTasksScanId = scanId;
+                    if (!hadTasks) this.render();
                     if (Array.isArray(scan.findings) && scan.findings.length > 0) {
                         const previousLen = this.findingsData ? this.findingsData.length : 0;
                         this.findingsData = scan.findings;

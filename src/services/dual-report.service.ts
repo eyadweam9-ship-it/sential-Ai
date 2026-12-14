@@ -1,6 +1,7 @@
 import { GeneratedReportData } from './report.service';
 import { knowledgeBaseService } from './knowledge-base.service';
 import { computeSecurityScore } from '../utils/security-score';
+import { toolDisplayName } from '../utils/tool-names';
 
 /**
  * Generates an Executive Cyber Risk & Compliance Assessment Report.
@@ -248,7 +249,7 @@ export function generateTechnicalReport(data: GeneratedReportData, lang: 'ar' | 
           <div style="margin-bottom:12px;">
             <span class="meta-tag">${cwe}</span>
             ${vector ? `<span class="meta-tag">${vector}</span>` : ''}
-            <span class="meta-tag">${escapeCode(f.toolName || 'Engine')}</span>
+            <span class="meta-tag">${escapeCode(toolDisplayName(f.toolName))}</span>
           </div>
 
           <p style="font-size:13px; color:#334155; margin:0 0 10px 0;">${escapeCode(f.description || '')}</p>

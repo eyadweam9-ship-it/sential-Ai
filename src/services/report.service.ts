@@ -5,6 +5,7 @@ import { generateScanExecutiveSummary } from './ai-analysis.service';
 import { compareWithPreviousScan } from './findings-deduplication.service';
 import { knowledgeBaseService } from './knowledge-base.service';
 import { CVSSCalculatorService } from './cvss-calculator.service';
+import { toolDisplayName } from '../utils/tool-names';
 
 /**
  * Escapes text taken from the scanned target (titles, evidence, URLs, snippets) before it is placed
@@ -312,7 +313,7 @@ function generatePrintableHtmlReport(data: GeneratedReportData): string {
       <tbody>
         ${data.toolsExecution.map(t => `
           <tr>
-            <td><b>${esc(t.toolName)}</b></td>
+            <td><b>${esc(toolDisplayName(t.toolName))}</b></td>
             <td><span class="badge ${t.status === 'COMPLETED' ? 'badge-low' : (t.status === 'SKIPPED' ? 'badge-info' : 'badge-high')}">${esc(t.status)}</span></td>
             <td>${t.executions && t.executions[0] ? `${esc(t.executions[0].durationMs)}ms` : '—'}</td>
             <td style="color:#64748b; font-size:11px;">${esc(t.errorMessage || (t.status === 'COMPLETED' ? 'Executed with clean output' : 'Did not run'))}</td>
@@ -337,7 +338,7 @@ function generatePrintableHtmlReport(data: GeneratedReportData): string {
           <h4 style="margin:0; font-size:15px; color:#0f172a;">${idx + 1}. ${esc(f.title)}</h4>
           <span class="badge badge-${esc((f.severity || 'low').toLowerCase())}">${esc(f.severity)}</span>
         </div>
-        <p style="font-size:11px; color:#64748b; margin:4px 0 8px 0;">Discovered by <b>${esc(f.toolName)}</b> · Rule: ${esc(f.sourceRuleId || 'N/A')} · ${esc(f.cwe || 'CWE-200')} · Confidence: ${esc(f.confidence)}</p>
+        <p style="font-size:11px; color:#64748b; margin:4px 0 8px 0;">Discovered by <b>${esc(toolDisplayName(f.toolName))}</b> · Rule: ${esc(f.sourceRuleId || 'N/A')} · ${esc(f.cwe || 'CWE-200')} · Confidence: ${esc(f.confidence)}</p>
         <p style="font-size:12px; font-family:monospace; color:#3b82f6; margin:0 0 8px 0; word-break:break-all;"><b>Target Location:</b> ${esc(loc)}${esc(line)}</p>
         <p style="font-size:13px; color:#334155; margin:0 0 10px 0;">${esc(f.description || '')}</p>
 
