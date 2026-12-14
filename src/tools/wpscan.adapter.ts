@@ -1,6 +1,10 @@
 import { SecurityToolAdapter, ToolInput, ToolExecutionResult, RawToolFinding } from './security-tool.interface';
 import { ToolLocator } from '../scanner/tool-locator';
-import { runProcess } from '../scanner/process-runner';
+import { runProcess, ProcessResult } from '../scanner/process-runner';
+import { runInWsl, wslHasTool, WSL_DISTRO } from '../scanner/wsl';
+
+/** The Linux gem's launcher inside WSL (absolute, so WSL never picks up a Windows copy through /mnt/c). */
+const WSL_WPSCAN = '/usr/local/bin/wpscan';
 
 /**
  * WPScan — the real WordPress security scanner (Ruby gem). It only produces results on WordPress
@@ -15,7 +19,7 @@ export class WpscanAdapter implements SecurityToolAdapter {
   readonly supportedTargetTypes: Array<'URL' | 'FILE_ZIP' | 'HYBRID'> = ['URL', 'HYBRID'];
 
   async isAvailable(): Promise<boolean> {
-    return ToolLocator.wpscan() !== null;
+    return ToolLocator.wpscan() !== null || (await wslHasTool(WSL_WPSCAN));
   }
 
   async run(input: ToolInput): Promise<ToolExecutionResult> {
@@ -23,8 +27,9 @@ export class WpscanAdapter implements SecurityToolAdapter {
     const base = { toolName: this.name, toolVersion: this.version, exitCode: 0 };
 
     const loc = ToolLocator.wpscan();
-    if (!loc) {
-      return { ...base, success: true, durationMs: 0, findings: [], skippedReason: 'WPScan is not installed (needs a Ruby runtime with the wpscan gem). CMS checks are also covered by Nuclei templates.' };
+    const inWsl = await wslHasTool(WSL_WPSCAN);
+    if (!loc && !inWsl) {
+      return { ...base, success: true, durationMs: 0, findings: [], skippedReason: 'WPScan is not installed (needs Ruby with the wpscan gem, natively or inside WSL: scripts/setup-wsl-tools.sh). CMS checks are also covered by Nuclei templates.' };
     }
     if (!input.targetUrl) {
       return { ...base, success: true, durationMs: 0, findings: [], skippedReason: 'WPScan needs a URL target.' };
@@ -32,7 +37,6 @@ export class WpscanAdapter implements SecurityToolAdapter {
 
     const token = process.env.WPSCAN_API_TOKEN;
     const args = [
-      loc.script,
       '--url', input.targetUrl,
       '--format', 'json',
       '--no-banner',
@@ -48,14 +52,26 @@ export class WpscanAdapter implements SecurityToolAdapter {
       args.push('--api-token', token, '--enumerate', 'vp,vt,cb,dbe');
     }
 
-    const run = await runProcess(loc.ruby, args, { timeoutMs: 600_000, env: {} });
+    // Windows Ruby first; if it is missing or the OS blocks its native extensions (Smart App Control),
+    // run the Linux gem inside WSL instead. WSL1 shares the Windows network, so the same URL works.
+    let run: ProcessResult | null = null;
+    let parsed: any | null = null;
+    if (loc) {
+      run = await runProcess(loc.ruby, [loc.script, ...args], { timeoutMs: 600_000, env: {} });
+      parsed = this.parseJson(run.stdout);
+    }
+    if (!parsed && inWsl) {
+      run = await runInWsl(WSL_WPSCAN, args, {}, { timeoutMs: 600_000 });
+      parsed = this.parseJson(run.stdout);
+      if (parsed) console.log(`[WPSCAN] Windows Ruby unavailable or blocked; ran inside WSL (${WSL_DISTRO}).`);
+    }
+    run = run!;
     const durationMs = Date.now() - started;
 
     if (run.startError) {
       return { ...base, success: true, durationMs, findings: [], skippedReason: `WPScan could not be launched: ${run.startError}` };
     }
 
-    const parsed = this.parseJson(run.stdout);
     if (!parsed) {
       // WPScan writes a non-JSON error, or the host blocked its native Ruby extensions (Windows
       // Application Control / Smart App Control). Report honestly rather than inventing results.

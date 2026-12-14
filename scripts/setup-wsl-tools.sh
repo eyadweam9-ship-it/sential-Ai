@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs the Linux scanners Sential AI runs inside WSL when Windows cannot run the native ones
-# (Windows Smart App Control blocks Semgrep's unsigned engine; CodeQL is used from its Linux bundle).
+# (Windows Smart App Control blocks Semgrep's unsigned engine and WPScan's native Ruby extensions;
+# CodeQL is used from its Linux bundle).
 #
 # Run once, from Windows PowerShell, after WSL + Ubuntu are installed:
 #   wsl -d Ubuntu -u root -e bash "/mnt/d/Sential AI/scripts/setup-wsl-tools.sh"
@@ -36,6 +37,13 @@ if [ ! -x "$CODEQL_DIR/codeql" ]; then
 fi
 ln -sf "$CODEQL_DIR/codeql" /usr/local/bin/codeql
 
+# WPScan (Ruby gem) with the Linux Ruby, exposed as /usr/local/bin/wpscan
+if ! /usr/local/bin/wpscan --version >/dev/null 2>&1; then
+  apt-get install -y --no-install-recommends ruby-full build-essential libcurl4-openssl-dev zlib1g-dev liblzma-dev patch
+  gem install wpscan --no-document
+fi
+
 semgrep --version
 codeql --version | head -n 1
+/usr/local/bin/wpscan --version | grep -i 'current version'
 echo "Sential AI WSL tools ready."

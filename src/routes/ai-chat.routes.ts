@@ -1,8 +1,8 @@
 import { Router, Request, Response } from 'express';
-import { ENV } from '../config/env';
+import { geminiConfigured, geminiGenerate } from '../services/gemini.service';
 import { prisma } from '../config/db';
 import { knowledgeBaseService, KnowledgeBaseEntry } from '../services/knowledge-base.service';
-import { requireAuth } from '../middlewares/auth.middleware';
+import { requireAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
 
 export const aiChatRouter = Router();
 
@@ -34,8 +34,11 @@ aiChatRouter.post('/chat', requireAuth, async (req: Request, res: Response): Pro
     let findingDetails = '';
     if (context.findingId) {
       try {
-        const finding = await prisma.finding.findUnique({
-          where: { id: Number(context.findingId) },
+        // Only the caller's own finding (or any, for an admin) may be quoted to the model.
+        const me = (req as AuthenticatedRequest).user!;
+        const isAdmin = (me.role || '').toUpperCase() === 'ADMIN';
+        const finding = await prisma.finding.findFirst({
+          where: { id: Number(context.findingId), ...(isAdmin ? {} : { scan: { target: { project: { userId: me.id } } } }) },
           include: { evidences: true },
         });
         if (finding) {
@@ -44,10 +47,13 @@ aiChatRouter.post('/chat', requireAuth, async (req: Request, res: Response): Pro
       } catch {}
     }
 
-    // 1. If Gemini API key is available, leverage Google Gemini LLM
-    const geminiKey = ENV.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
-    if (geminiKey) {
-      try {
+    // 1. With a Gemini key, answer with the real model; otherwise (or if it fails) use the built-in
+    // answers and say so in the response, so the UI never passes canned text off as AI.
+    let aiNote = isArabic
+      ? 'مفيش مفتاح ذكاء اصطناعي متظبط، فالرد ده من نصوص المساعدة الجاهزة في النظام.'
+      : 'No AI key is configured, so this answer comes from the built-in help text.';
+    if (geminiConfigured()) {
+      {
         const systemPrompt = `You are "Sential AI Cyber Copilot", an elite cybersecurity and DevSecOps AI assistant embedded inside Sential AI (an autonomous web application security scanner).
 Your capabilities:
 1. Answer ANY user query regarding application security, DevSecOps, web development, testing, configuration, reports, or vulnerability fixes.
@@ -56,45 +62,32 @@ Your capabilities:
 4. Wizard Context: Step: ${context.currentStep || context.currentView || 'dashboard'}, Target: ${context.target || context.targetUrl || 'Local Codebase'}, Environment: ${context.environment || 'production'}, Status: ${context.status || 'idle'}, Findings: ${context.findingsCount || 0}.
 ${findingDetails}`;
 
-        const geminiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [
-                { role: 'user', parts: [{ text: systemPrompt }] },
-                ...history.slice(-6).map((h: ChatMessage) => ({
-                  role: h.role === 'assistant' ? 'model' : 'user',
-                  parts: [{ text: h.content }],
-                })),
-                { role: 'user', parts: [{ text: userMsg }] },
-              ],
-              generationConfig: {
-                temperature: 0.35,
-                maxOutputTokens: 1000,
-              },
-            }),
-            signal: AbortSignal.timeout(10000),
-          }
+        const result = await geminiGenerate(
+          [
+            ...history.slice(-6).map((h: ChatMessage) => ({
+              role: (h.role === 'assistant' ? 'model' : 'user') as 'model' | 'user',
+              parts: [{ text: h.content }],
+            })),
+            { role: 'user', parts: [{ text: userMsg }] },
+          ],
+          { temperature: 0.35, maxOutputTokens: 2048 },
+          30_000,
+          systemPrompt
         );
-
-        if (geminiRes.ok) {
-          const data = await geminiRes.json();
-          const reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (reply && reply.trim()) {
-            res.json({ success: true, reply, source: 'gemini' });
-            return;
-          }
+        if (result.ok) {
+          res.json({ success: true, reply: result.text, source: 'gemini', model: result.model });
+          return;
         }
-      } catch (geminiErr) {
-        console.warn('[AIChatRouter] Gemini query fallback:', (geminiErr as Error).message);
+        console.warn(`[AIChatRouter] Gemini (${result.model}) unavailable, using built-in answers: ${result.message}`);
+        aiNote = isArabic
+          ? `نموذج الذكاء الاصطناعي (${result.model}) ما ردّش (${result.message})، فالرد ده من نصوص المساعدة الجاهزة في النظام.`
+          : `The AI model (${result.model}) did not answer (${result.message}), so this answer comes from the built-in help text.`;
       }
     }
 
-    // 2. High-Performance On-Device DevSecOps Expert Engine
+    // 2. Built-in answers (keyword matching over a fixed help text, not a language model)
     const reply = generateComprehensiveOnDeviceReply(userMsg, isArabic, context);
-    res.json({ success: true, reply, source: 'on-device-copilot' });
+    res.json({ success: true, reply, source: 'built-in', note: aiNote });
   } catch (error) {
     console.error('AI chat error:', error);
     res.status(500).json({ success: false, error: (error as Error).message });

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { RawToolFinding } from '../tools/security-tool.interface';
 import { ENV } from '../config/env';
+import { geminiGenerate } from './gemini.service';
 
 export interface SuspiciousCodeBlock {
   filePath: string;
@@ -490,7 +491,8 @@ Return a JSON array of findings with keys: title, severity (CRITICAL/HIGH/MEDIUM
                   findings.push({
                     title: item.title,
                     severity: item.severity,
-                    confidence: 'CONFIRMED',
+                    confidence: 'HIGH',
+                    verificationStatus: 'NEEDS_REVIEW', // a model's opinion, not a proven result
                     category: 'AI_REASONING_DISCOVERY',
                     sourceRuleId: 'local-llm.audit.discovery',
                     filePath: block.relPath,
@@ -534,23 +536,13 @@ Return strictly a valid JSON array of objects with keys:
 
 If no real vulnerability is present, return [].`;
 
-          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`;
-          const res = await fetch(geminiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: {
-                temperature: 0.1,
-                responseMimeType: 'application/json',
-              },
-            }),
-            signal: AbortSignal.timeout(8000),
-          });
-
-          if (res.ok) {
-            const data = (await res.json()) as any;
-            const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+          const result = await geminiGenerate([{ parts: [{ text: prompt }] }], { temperature: 0.1, responseMimeType: 'application/json' }, 30_000);
+          if (!result.ok) {
+            console.warn(`[AIReasoning] Gemini (${result.model}) unavailable: ${result.message}`);
+            break;
+          }
+          {
+            const text = result.text;
             if (text) {
               const parsed = JSON.parse(text);
               if (Array.isArray(parsed)) {
@@ -559,7 +551,8 @@ If no real vulnerability is present, return [].`;
                     findings.push({
                       title: item.title,
                       severity: item.severity,
-                      confidence: 'CONFIRMED',
+                      confidence: 'HIGH',
+                      verificationStatus: 'NEEDS_REVIEW', // a model's opinion, not a proven result
                       category: 'AI_REASONING_DISCOVERY',
                       sourceRuleId: 'gemini-llm.audit.discovery',
                       filePath: block.relPath,

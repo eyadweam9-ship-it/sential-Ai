@@ -299,6 +299,20 @@ function generatePrintableHtmlReport(data: GeneratedReportData): string {
       </ul>
     </div>
 
+    <!-- Changes since the previous scan of the same target (matched by finding fingerprint) -->
+    <div class="card">
+      <h3 style="margin-top:0; color:#0f172a;">Changes Since the Previous Scan</h3>
+      ${data.comparison && data.comparison.previousScanId
+        ? `<p style="font-size:13px; color:#334155;">Compared with scan #${esc(data.comparison.previousScanId)} of the same target:
+             <b style="color:#b91c1c;">${esc(data.comparison.newFindingsCount)} new</b>,
+             <b style="color:#c2410c;">${esc(data.comparison.recurrentFindingsCount)} still open</b>,
+             <b style="color:#047857;">${esc(data.comparison.fixedFindingsCount)} no longer found (fixed)</b>.</p>
+           ${(data.comparison.fixedFindings || []).length
+             ? `<ul style="font-size:12px; color:#475569; padding-left:20px; margin:0;">${data.comparison.fixedFindings.slice(0, 20).map((f: any) => `<li>Fixed: ${esc(f.title)} (${esc(f.severity)})</li>`).join('')}</ul>`
+             : ''}`
+        : `<p style="font-size:13px; color:#334155;">This is the first completed scan of this target, so there is nothing to compare yet.</p>`}
+    </div>
+
     <!-- Tool Execution Matrix -->
     <h3>Multi-Tool Verification Matrix</h3>
     <table>

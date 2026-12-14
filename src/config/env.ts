@@ -8,6 +8,8 @@ export const ENV = {
   REDIS_URL: process.env.REDIS_URL || 'redis://127.0.0.1:6379',
   OPENAI_API_KEY: process.env.OPENAI_API_KEY || '',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
+  // Google retires model names; override here without touching code.
+  GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
   STORAGE_DIR: process.env.STORAGE_DIR || 'storage',
   MAX_UPLOAD_SIZE_MB: Number(process.env.MAX_UPLOAD_SIZE_MB || 50),
   // Presentation-only switch: lets the fictional demo domains skip DNS/file ownership checks.

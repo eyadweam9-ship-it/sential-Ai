@@ -103,6 +103,7 @@ test("a user cannot read or act on another user's scan, finding or report", asyn
   assert.equal(await call('GET', `/api/scans/findings/detail?id=${finding.id}`, stranger), 404);
   assert.equal(await call('GET', `/api/scans/findings/list?scan_id=${scanId}`, stranger), 404);
   assert.equal(await call('GET', `/api/scans/${scanId}/attack-graph`, stranger), 404);
+  assert.equal(await call('GET', `/api/scans/${scanId}/comparison`, stranger), 404);
   assert.equal(await call('GET', `/api/scans/${scanId}/sarif`, stranger), 404);
   assert.equal(await call('GET', `/api/reports/scan/${scanId}/view`, stranger), 404);
   assert.equal(await call('GET', `/api/findings/${finding.id}/patch`, stranger), 404);
@@ -123,6 +124,7 @@ test("a user cannot read or act on another user's scan, finding or report", asyn
   const ownerId = finding.scan.target?.project?.userId;
   if (ownerId) {
     assert.equal(await call('GET', `/api/scans/${scanId}/attack-graph`, tokenFor(ownerId, 'USER')), 200);
+    assert.equal(await call('GET', `/api/scans/${scanId}/comparison`, tokenFor(ownerId, 'USER')), 200);
   }
 });
 

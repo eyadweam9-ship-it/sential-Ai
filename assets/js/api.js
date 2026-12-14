@@ -277,6 +277,11 @@ const API = {
         return await this.request(`reports/scan/${scanId}`);
     },
 
+    /** New / still-open / fixed findings versus the previous scan of the same target. */
+    async getScanComparison(scanId) {
+        return await this.request(`scans/${scanId}/comparison`);
+    },
+
     async getFindingPatch(findingId) {
         return await this.request(`findings/${findingId}/patch`);
     },

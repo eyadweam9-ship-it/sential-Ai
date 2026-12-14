@@ -126,7 +126,10 @@ const TOOL_INFO = {
 /** Display name for a stored tool id, including merged ones such as "SEMGREP & CODEQL". */
 function toolLabel(toolName, fallback = '—') {
     if (!toolName) return fallback;
-    return String(toolName).split(/\s*&\s*/).map((t) => (TOOL_INFO[t] ? TOOL_INFO[t].label : t)).join(' & ');
+    // Our own engines (SSTI_AUDITOR, RECON_DISCOVERY, …) have no TOOL_INFO entry: "SSTI Auditor (built-in)".
+    const acronyms = { SSTI: 'SSTI', SSRF: 'SSRF', AI: 'AI', SQLI: 'SQLi', IDOR: 'IDOR', XSS: 'XSS', JS: 'JS', API: 'API' };
+    const ownEngine = (t) => t.split('_').map((w) => acronyms[w] || (w.charAt(0) + w.slice(1).toLowerCase())).join(' ') + ' (built-in)';
+    return String(toolName).split(/\s*&\s*/).map((t) => (TOOL_INFO[t] ? TOOL_INFO[t].label : (/^[A-Z0-9_]+$/.test(t) ? ownEngine(t) : t))).join(' & ');
 }
 
 
@@ -5732,7 +5735,12 @@ const App = {
                 .replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')
                 .replace(/`([^`]+)`/g, '<code style="background:rgba(0,0,0,0.3);padding:2px 4px;border-radius:3px;color:#38bdf8;">$1</code>')
                 .replace(/\n/g, '<br>');
-            botDiv.innerHTML = formatted;
+            // Say where the answer came from: the AI model, or the built-in help text (never passed off as AI).
+            const sourceLabel = data.source === 'gemini'
+                ? `AI model · ${data.model || 'Gemini'}`
+                : (data.note || 'Built-in help text (no AI model)');
+            botDiv.innerHTML = formatted
+                + `<div class="copilot-source" style="margin-top:6px; font-size:10px; opacity:0.65;">${sourceLabel.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div>`;
             container.appendChild(botDiv);
         } catch (err) {
             typingDiv.remove();
@@ -6589,6 +6597,8 @@ server {
                         </div>
                     </div>
 
+                    ${this.renderScanComparison()}
+
                     <!-- Section 03: Severity Distribution & Risk Profiles -->
                     <div class="report-section-head mt-10">
                         <div>
@@ -6783,6 +6793,53 @@ server {
         }).join('');
     },
 
+    /**
+     * "Changes since the previous scan" card: findings that are new, still open, or no longer found,
+     * matched by fingerprint against the last completed scan of the same target (GET /scans/:id/comparison).
+     */
+    renderScanComparison() {
+        const cmp = this.scanState.reportComparison;
+        // currentScanId may be a string (restored from sessionStorage), the API's scanId a number.
+        if (!cmp || String(cmp.scanId) !== String(this.scanState.currentScanId)) return '';
+        const head = `
+                    <div class="report-section-head mt-10">
+                        <div>
+                            <span>&#8645;</span>
+                            <h2>Changes since the previous scan</h2>
+                        </div>
+                    </div>`;
+        if (!cmp.previousScan) {
+            return head + `
+                    <p class="report-lead">This is the first completed scan of this target, so there is nothing to compare yet. Run a rescan after fixing issues to see what was resolved.</p>`;
+        }
+        const when = cmp.previousScan.date ? new Date(cmp.previousScan.date).toLocaleString() : '';
+        const tile = (n, label, bg, fg) => `
+                        <div style="flex:1; min-width:140px; background:${bg}; border-radius:8px; padding:14px 16px;">
+                            <div style="font-size:26px; font-weight:800; color:${fg};">${n}</div>
+                            <div style="font-size:12px; color:#475569;">${label}</div>
+                        </div>`;
+        const list = (items, title, fg) => {
+            if (!items || items.length === 0) return '';
+            const rows = items.slice(0, 15).map(f => `
+                            <li style="margin:3px 0;"><span class="badge" style="font-size:10px; margin-right:6px;">${escapeHtml(String(f.severity || ''))}</span>${escapeHtml(String(f.title || ''))} <small style="opacity:0.65;">· ${escapeHtml(toolLabel(f.tool, f.tool || ''))}</small></li>`).join('');
+            const more = items.length > 15 ? `<li style="color:#94a3b8;">… and ${items.length - 15} more</li>` : '';
+            return `
+                        <div style="margin-top:14px;">
+                            <b style="color:${fg}; font-size:13px;">${title} (${items.length})</b>
+                            <ul style="margin:6px 0 0 18px; font-size:13px; color:inherit;">${rows}${more}</ul>
+                        </div>`;
+        };
+        return head + `
+                    <p class="report-lead">Compared with scan #${cmp.previousScan.id}${when ? ` (${escapeHtml(when)})` : ''} of the same target. Findings are matched by fingerprint.</p>
+                    <div style="display:flex; gap:12px; flex-wrap:wrap;">
+                        ${tile(cmp.newCount, 'New findings', '#fef2f2', '#b91c1c')}
+                        ${tile(cmp.recurrentCount, 'Still open', '#fff7ed', '#c2410c')}
+                        ${tile(cmp.fixedCount, 'No longer found (fixed)', '#ecfdf5', '#047857')}
+                    </div>
+                    ${list(cmp.newFindings, 'New', '#b91c1c')}
+                    ${list(cmp.fixedFindings, 'No longer found', '#047857')}`;
+    },
+
     async loadReportData() {
         this.scanState.maxUnlockedStep = 7;
         try { sessionStorage.setItem('sential_max_unlocked_step', '7'); } catch (e) {}
@@ -6820,6 +6877,18 @@ server {
                 }
             } catch (e) {
                 console.warn('Load report data notice:', e);
+            }
+            // Once per scan: fetch the comparison with the previous scan and re-render with it.
+            if (!this.scanState.reportComparison || String(this.scanState.reportComparison.scanId) !== String(scanId)) {
+                try {
+                    const c = await API.getScanComparison(scanId);
+                    if (c && c.comparison && String(scanId) === String(this.scanState.currentScanId)) {
+                        this.scanState.reportComparison = c.comparison;
+                        this.render();
+                    }
+                } catch (e) {
+                    console.warn('Scan comparison notice:', e);
+                }
             }
         }
     },

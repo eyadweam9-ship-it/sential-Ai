@@ -19,6 +19,7 @@ import { SecurityIntentCompilerService } from '../services/security-intent-compi
 import { ContinuousMonitoringService } from '../services/continuous-monitoring.service';
 import { OmnichannelAlertService } from '../services/omnichannel-alerts.service';
 import { AttackGraphService } from '../services/attack-graph.service';
+import { compareWithPreviousScan } from '../services/findings-deduplication.service';
 import { JsAstScraperService } from '../services/js-ast-scraper.service';
 import { SarifExporterService } from '../services/sarif-exporter.service';
 import { FalsePositiveFilterService } from '../services/false-positive-filter.service';
@@ -2224,6 +2225,39 @@ scanRouter.post('/intent/compile-and-test', async (req: Request, res: Response):
  * GET /api/scan/:id/attack-graph
  * Builds topological attack graph for a scan
  */
+/**
+ * What changed since the previous completed scan of the same target: findings that are new, still
+ * open, or gone (fixed). Matching is by the finding fingerprint, which is stable across scans.
+ */
+scanRouter.get('/:id/comparison', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const scanId = Number(req.params.id);
+    if (await denyUnlessOwnsScan(req, res, scanId)) return;
+    const scan = await prisma.scan.findUnique({ where: { id: scanId }, select: { targetId: true } });
+    const cmp = await compareWithPreviousScan(scan!.targetId, scanId);
+    const previous = cmp.previousScanId
+      ? await prisma.scan.findUnique({ where: { id: cmp.previousScanId }, select: { id: true, createdAt: true, finishedAt: true } })
+      : null;
+    const brief = (f: any) => ({ id: f.id, title: f.title, severity: f.severity, tool: f.toolName, cwe: f.cwe || null });
+    res.status(200).json({
+      success: true,
+      comparison: {
+        scanId,
+        previousScan: previous ? { id: previous.id, date: previous.finishedAt || previous.createdAt } : null,
+        newCount: cmp.newFindingsCount,
+        recurrentCount: cmp.recurrentFindingsCount,
+        fixedCount: cmp.fixedFindingsCount,
+        newFindings: cmp.newFindings.map(brief),
+        recurrentFindings: cmp.recurrentFindings.map(brief),
+        fixedFindings: cmp.fixedFindings.map(brief),
+      },
+    });
+  } catch (error) {
+    console.error('Scan comparison error:', error);
+    res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
 scanRouter.get('/:id/attack-graph', async (req: Request, res: Response): Promise<void> => {
   try {
     const scanId = Number(req.params.id);
