@@ -35,6 +35,28 @@ export function generateFindingFingerprint(finding: RawToolFinding): string {
   });
 }
 
+/** True when the tool itself established the finding (live exploit check, CVE match, real secret). */
+export function toolProved(raw: Pick<RawToolFinding, 'confidence' | 'verificationStatus'>): boolean {
+  return raw.confidence === 'CONFIRMED' || raw.verificationStatus === 'VERIFIED';
+}
+
+/**
+ * The validator and severity engine read the code text (e.g. req.query inside exec()). That makes a
+ * finding likely, not proven. CONFIRMED is reserved for what the tool itself proved; a heuristic
+ * "confirmed" becomes HIGH confidence and goes to human review (status NEEDS_REVIEW).
+ */
+export function settleConfidence(
+  raw: Pick<RawToolFinding, 'confidence' | 'verificationStatus'>,
+  confidence: string,
+  status: string,
+): { confidence: string; status: string } {
+  if (toolProved(raw)) return { confidence, status };
+  return {
+    confidence: confidence === 'CONFIRMED' ? 'HIGH' : confidence,
+    status: status === 'CONFIRMED' ? 'NEEDS_REVIEW' : status,
+  };
+}
+
 export function sanitizeEvidence(text?: string): string {
   if (!text) return '';
   // Redact credentials, API keys and cloud tokens from evidence
@@ -79,8 +101,11 @@ export async function normalizeAndSaveFindings(
 
     const title = validation.adjustedTitle || raw.title;
     const remediation = validation.adjustedRemediation || raw.remediation || null;
-    const confidence = validation.confidence === 'CONFIRMED' ? 'CONFIRMED' : riskEval.confidence;
-    const status = validation.status === 'CONFIRMED' ? 'CONFIRMED' : riskEval.workflowStatus;
+    const { confidence, status } = settleConfidence(
+      raw,
+      validation.confidence === 'CONFIRMED' ? 'CONFIRMED' : riskEval.confidence,
+      validation.status === 'CONFIRMED' ? 'CONFIRMED' : riskEval.workflowStatus,
+    );
     const severity = validation.adjustedSeverity || riskEval.severity;
 
     const fingerprint = createFindingFingerprint({

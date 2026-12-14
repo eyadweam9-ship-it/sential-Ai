@@ -9,6 +9,8 @@ import { reconTarget } from '../src/scanner/recon';
 import { referencesAnObject } from '../src/scanner/idor-auditor';
 import { normalizeCwe } from '../src/services/correlation.service';
 import { getRootCauseGroupKey } from '../src/services/findings-deduplication.service';
+import { settleConfidence } from '../src/services/findings-normalizer.service';
+import { validateFindingEvidence } from '../src/services/evidence-validator.service';
 import { parseOpenApi } from '../src/scanner/site-map';
 import { fingerprint } from '../src/scanner/tech-fingerprint';
 import { SqliAuditorService, detectSqlError } from '../src/services/sqli-auditor.service';
@@ -256,4 +258,13 @@ test('dedup groups the same eval sink from Semgrep (CWE-95) and CodeQL (CWE-94) 
   // A different weakness on the same line stays separate.
   const rateLimit = getRootCauseGroupKey({ toolName: 'CODEQL', cwe: 'CWE-770', title: 'Missing rate limiting', sourceRuleId: 'codeql:js/missing-rate-limiting', evidences: at(5) });
   assert.notEqual(rateLimit, semgrep);
+});
+
+test('a static finding is not CONFIRMED just because its code reads req.query; a tool-proven one is', () => {
+  const semgrep = { title: 'Shell command built from a variable', severity: 'HIGH' as const, confidence: 'POTENTIAL' as const, verificationStatus: 'NEEDS_REVIEW' as const, category: 'CODE_SECURITY', cwe: 'CWE-78', filePath: 'app.js', evidenceSummary: 'exec', rawSnippet: "exec('ls ' + req.query.dir)" };
+  const v = validateFindingEvidence(semgrep);
+  assert.equal(v.confidence, 'CONFIRMED'); // the text heuristic still rates it highly...
+  assert.deepEqual(settleConfidence(semgrep, v.confidence, v.status), { confidence: 'HIGH', status: 'NEEDS_REVIEW' }); // ...but it is not proven
+  const liveProof = { ...semgrep, confidence: 'CONFIRMED' as const, verificationStatus: 'VERIFIED' as const };
+  assert.deepEqual(settleConfidence(liveProof, 'CONFIRMED', 'CONFIRMED'), { confidence: 'CONFIRMED', status: 'CONFIRMED' });
 });
