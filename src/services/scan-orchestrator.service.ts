@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
+import { safeExtractZip } from '../scanner/safe-extract';
 import { prisma } from '../config/db';
 import { planScanExecution } from './scan-planner.service';
 import { getToolAdapter } from '../tools';
@@ -108,7 +109,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
             const zip = new AdmZip(effectiveSourcePath);
             const extractDir = path.join(process.cwd(), 'uploads', 'extracted', `scan-${scanId}-${Date.now()}`);
             fs.mkdirSync(extractDir, { recursive: true });
-            zip.extractAllTo(extractDir, true);
+            safeExtractZip(zip, extractDir);
             effectiveSourcePath = extractDir;
             hasSource = true;
           } else {
@@ -337,7 +338,17 @@ export async function orchestrateScan(scanId: number): Promise<void> {
         });
 
         if (result.findings && result.findings.length > 0) {
-          await normalizeAndSaveFindings(scanId, adapter.name, result.findings);
+          // Resource guard: never let a single tool flood the database with an
+          // unbounded number of findings (a pathological or hostile output).
+          const MAX_FINDINGS_PER_TOOL = 5000;
+          let toSave = result.findings;
+          if (toSave.length > MAX_FINDINGS_PER_TOOL) {
+            console.warn(
+              `[ScanOrchestrator] ${adapter.name} returned ${toSave.length} findings; capping at ${MAX_FINDINGS_PER_TOOL}.`
+            );
+            toSave = toSave.slice(0, MAX_FINDINGS_PER_TOOL);
+          }
+          await normalizeAndSaveFindings(scanId, adapter.name, toSave);
         }
 
         // A tool that reported why it could not run (not installed, nothing to scan) is SKIPPED,

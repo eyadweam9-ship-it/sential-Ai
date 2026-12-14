@@ -8,10 +8,13 @@ process.on('unhandledRejection', (reason) => {
 });
 
 import express, { Request, Response } from 'express';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { prisma } from './config/db';
 import { adminRouter } from './routes/admin.routes';
 import { authRouter } from './routes/auth.routes';
+import { projectsRouter } from './routes/projects.routes';
 import { scanRouter } from './routes/scan.routes';
 import { authorizationRouter } from './routes/authorization.routes';
 import { findingsRouter } from './routes/findings.routes';
@@ -22,8 +25,36 @@ import { aiChatRouter } from './routes/ai-chat.routes';
 const app = express();
 const port = process.env.PORT || 3000;
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Security headers. CSP is left off because the SPA relies on inline scripts/styles;
+// everything else (X-Content-Type-Options, frameguard, HSTS, no X-Powered-By) is kept.
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+  })
+);
+
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+
+// Inbound API rate limiting to protect Sential's own endpoints from abuse / DoS.
+// General limit is generous so live progress polling and dashboards are not blocked.
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many requests. Please slow down and try again shortly.' },
+});
+
+// Strict limit on authentication to blunt credential brute-forcing.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many authentication attempts. Please wait 15 minutes and try again.' },
+});
 
 // Serve static frontend files
 const rootDir = process.cwd();
@@ -120,8 +151,13 @@ app.get('/api/health', async (req: Request, res: Response) => {
   }
 });
 
+// Apply rate limiters before the routers (health check above stays unlimited).
+app.use('/api', apiLimiter);
+app.use('/api/auth', authLimiter);
+
 app.use('/api/admin', adminRouter);
 app.use('/api/auth', authRouter);
+app.use('/api/projects', projectsRouter);
 app.use('/api/authorization', authorizationRouter);
 app.use('/api/scans', scanRouter);
 app.use('/api/scan', scanRouter);

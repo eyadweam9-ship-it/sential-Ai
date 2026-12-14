@@ -158,6 +158,9 @@ model Finding {
   category            String?           // SQL_INJECTION, XSS, HARDCODED_SECRET, VULNERABLE_DEPENDENCY, MISCONFIGURATION, etc.
   fingerprint         String            // SHA-256 fingerprint for deduplication
   status              String            @default("OPEN") // OPEN, FIXED, FALSE_POSITIVE, MUTED
+  reviewedBy          String?           // Human triage: who reviewed it
+  reviewNotes         String?           // Human triage: reviewer notes
+  reviewedAt          DateTime?         // Human triage: when reviewed
   remediation         String?           // Recommended text-only advice
   cwe                 String?
   cve                 String?
@@ -207,7 +210,7 @@ model AIAnalysis {
   id                       Int       @id @default(autoincrement())
   scanId                   Int
   findingId                Int?
-  model                    String    @default("SentinelAI-SecAudit-Pro")
+  model                    String    @default("sentinelai-rule-engine-v2")
   summary                  String?
   technicalDetails         String?
   impact                   String?
@@ -242,6 +245,16 @@ model ScanConfiguration {
   configJson  String
   createdAt   DateTime  @default(now())
   target      Target    @relation(fields: [targetId], references: [id], onDelete: Cascade)
+}
+
+// Human-triage learning loop: once a reviewer marks a finding as a false positive,
+// its fingerprint is stored here so identical findings on later scans are auto-suppressed.
+model FalsePositiveSignature {
+  id          Int      @id @default(autoincrement())
+  fingerprint String   @unique
+  reason      String?
+  createdBy   String?
+  createdAt   DateTime @default(now())
 }
 
 model AuditLog {

@@ -523,6 +523,100 @@ findingsRouter.post('/:id/status', async (req: AuthenticatedRequest, res: Respon
 });
 
 /**
+ * POST /api/findings/:id/triage
+ * Human-in-the-loop review: set verification status (VERIFIED / UNVERIFIED /
+ * NEEDS_REVIEW) and disposition (OPEN / FIXED / FALSE_POSITIVE / MUTED), with a
+ * reviewer note. Marking FALSE_POSITIVE stores the fingerprint so identical
+ * findings on later scans are auto-suppressed (learning loop).
+ */
+findingsRouter.post('/:id/triage', async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const findingId = Number(req.params.id);
+    const { verificationStatus, status, notes } = req.body;
+
+    const validVerify = ['VERIFIED', 'UNVERIFIED', 'NEEDS_REVIEW'];
+    const validStatus = ['OPEN', 'FIXED', 'FALSE_POSITIVE', 'MUTED'];
+    if (verificationStatus && !validVerify.includes(verificationStatus)) {
+      res.status(400).json({ success: false, error: `verificationStatus must be one of ${validVerify.join(', ')}.` });
+      return;
+    }
+    if (status && !validStatus.includes(status)) {
+      res.status(400).json({ success: false, error: `status must be one of ${validStatus.join(', ')}.` });
+      return;
+    }
+
+    const user = req.user;
+    const isAdmin = user && user.role && user.role.toUpperCase() === 'ADMIN';
+
+    const finding = await prisma.finding.findUnique({
+      where: { id: findingId },
+      include: { scan: { include: { target: { include: { project: true } } } } },
+    });
+    if (!finding) {
+      res.status(404).json({ success: false, error: 'Finding not found.' });
+      return;
+    }
+    if (user && !isAdmin && finding.scan?.target?.project?.userId && finding.scan.target.project.userId !== user.id) {
+      res.status(403).json({ success: false, error: 'Access denied: You do not have permission to triage this finding.' });
+      return;
+    }
+
+    const reviewer = user?.email || (user?.id ? `user_${user.id}` : 'unknown');
+    const updated = await prisma.finding.update({
+      where: { id: findingId },
+      data: {
+        ...(verificationStatus ? { verificationStatus } : {}),
+        ...(status ? { status } : {}),
+        reviewedBy: reviewer,
+        reviewNotes: notes ? String(notes).slice(0, 2000) : null,
+        reviewedAt: new Date(),
+      },
+    });
+
+    // Learning loop: remember confirmed false positives by fingerprint.
+    if (status === 'FALSE_POSITIVE' && finding.fingerprint) {
+      await prisma.falsePositiveSignature
+        .upsert({
+          where: { fingerprint: finding.fingerprint },
+          update: { reason: notes ? String(notes).slice(0, 500) : 'Marked false positive by reviewer', createdBy: reviewer },
+          create: {
+            fingerprint: finding.fingerprint,
+            reason: notes ? String(notes).slice(0, 500) : 'Marked false positive by reviewer',
+            createdBy: reviewer,
+          },
+        })
+        .catch(() => null);
+    } else if (status && status !== 'FALSE_POSITIVE' && finding.fingerprint) {
+      // Reviewer reversed an earlier false-positive decision — stop suppressing it.
+      await prisma.falsePositiveSignature
+        .deleteMany({ where: { fingerprint: finding.fingerprint } })
+        .catch(() => null);
+    }
+
+    if (user?.id) {
+      await prisma.auditLog
+        .create({
+          data: {
+            userId: user.id,
+            action: 'FINDING_TRIAGE',
+            details: `Finding #${findingId} triaged: status=${status || finding.status}, verification=${verificationStatus || finding.verificationStatus} by ${reviewer}.`,
+          },
+        })
+        .catch(() => null);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Finding #${findingId} triaged.`,
+      finding: updated,
+    });
+  } catch (error) {
+    console.error('Triage finding error:', error);
+    res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/**
  * GET /api/findings/:id/patch
  * Synthesizes a unified diff and automated code fix for a vulnerability
  */

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import AdmZip from 'adm-zip';
+import { safeExtractZip } from '../scanner/safe-extract';
 import { RawToolFinding } from '../tools/security-tool.interface';
 
 /** Reads the first bytes of a URL (ranged GET) so we can inspect a file's signature, not guess. */
@@ -134,7 +135,7 @@ export async function extractSourcesFromTarget(
               const arrayBuf = await zipRes.arrayBuffer();
               const zipBuffer = Buffer.from(arrayBuf);
               const zip = new AdmZip(zipBuffer);
-              zip.extractAllTo(outputDir, true);
+              safeExtractZip(zip, outputDir);
               cloneSuccess = true;
               console.log(`[SourceExtractor] Successfully downloaded and extracted GitHub archive for branch: ${branch}`);
               break;
@@ -256,7 +257,7 @@ export async function extractSourcesFromTarget(
                 if (fullRes.ok) {
                   const buf = Buffer.from(await fullRes.arrayBuffer());
                   const zip = new AdmZip(buf);
-                  zip.extractAllTo(outputDir, true);
+                  safeExtractZip(zip, outputDir);
                   console.log(`[SourceExtractor] Successfully downloaded and extracted ${bPath}`);
                 }
               } catch {}

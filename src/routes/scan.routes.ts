@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import multer from 'multer';
 import AdmZip from 'adm-zip';
+import { safeExtractZip } from '../scanner/safe-extract';
 import { prisma } from '../config/db';
 import { validateTargetUrl, isInternalHostname } from '../services/validator.service';
 import { crawlWebsite, safeFetchText } from '../services/crawler.service';
@@ -50,7 +51,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 1024 * 1024 * 1024 }, // 1GB max file size
+  limits: { fileSize: 250 * 1024 * 1024 }, // 250MB max upload (compressed); uncompressed is capped at extraction time
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     const allowed = ['.zip', '.tar', '.gz', '.tgz', '.js', '.jsx', '.ts', '.tsx', '.py', '.php', '.html', '.json', '.txt', '.vue', '.sql', '.env', '.yaml', '.yml'];
@@ -64,7 +65,7 @@ const upload = multer({
 
 const folderUpload = multer({
   storage,
-  limits: { fileSize: 1024 * 1024 * 1024, files: 1000 },
+  limits: { fileSize: 250 * 1024 * 1024, files: 1000 },
 });
 
 /**
@@ -143,7 +144,10 @@ scanRouter.post('/upload', optionalAuth, upload.single('file'), (req: Request, r
         const extractFolderName = `${Date.now()}-${originalname.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/\.zip$/i, '')}`;
         const extractDir = path.join(userWorkspaceDir, extractFolderName);
         fs.mkdirSync(extractDir, { recursive: true });
-        zip.extractAllTo(extractDir, true);
+        const safe = safeExtractZip(zip, extractDir);
+        if (safe.skipped.length > 0) {
+          console.warn(`[upload] safe-extract skipped ${safe.skipped.length} unsafe ent(y/ies) (zip-slip/symlink/oversized) from ${originalname}.`);
+        }
         finalStagedPath = extractDir;
 
         // Clean up temporary upload zip file

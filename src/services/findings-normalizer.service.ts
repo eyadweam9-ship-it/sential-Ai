@@ -93,12 +93,23 @@ export async function normalizeAndSaveFindings(
     });
 
     // Determine verification status
-    const verificationStatus =
+    let verificationStatus =
       status === 'CONFIRMED'
         ? 'VERIFIED'
         : status === 'NEEDS_REVIEW'
         ? 'NEEDS_REVIEW'
         : 'UNVERIFIED';
+
+    // Human-triage learning loop: if a reviewer previously marked an identical
+    // finding (same fingerprint) as a false positive, auto-suppress it now.
+    let effectiveStatus: string = status;
+    const knownFp = await prisma.falsePositiveSignature
+      .findUnique({ where: { fingerprint } })
+      .catch(() => null);
+    if (knownFp) {
+      effectiveStatus = 'FALSE_POSITIVE';
+      verificationStatus = 'VERIFIED';
+    }
 
     // Create Unified Finding Record
     const findingRecord = await prisma.finding.create({
@@ -113,7 +124,7 @@ export async function normalizeAndSaveFindings(
         verificationStatus,
         category: raw.category || 'VULNERABILITY',
         fingerprint,
-        status,
+        status: effectiveStatus,
         remediation,
         cwe: raw.cwe || null,
         cve: raw.cve || null,
