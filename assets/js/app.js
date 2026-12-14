@@ -698,6 +698,8 @@ const App = {
             this.startProgressPolling();
         } else if (this.currentView === 'settings') {
             this.loadScanHistory();
+        } else if (this.currentView === 'projects') {
+            this.loadProjects();
         } else if (this.currentView === 'scope') {
             this.ensureAuthLoaded();
         } else if (this.currentView === 'report') {
@@ -1340,7 +1342,8 @@ const App = {
         const user = this.getCurrentUser();
         const currentStepObj = STEPS.find(s => s.id === this.currentView) || 
             (this.currentView === 'finding' ? { label: 'Finding Details', step: 6, icon: 'code' } : 
-            (this.currentView === 'settings' ? { label: 'Settings & History', step: '—', icon: 'settings' } : STEPS[0]));
+            (this.currentView === 'settings' ? { label: 'Settings & History', step: '—', icon: 'settings' } :
+            (this.currentView === 'projects' ? { label: 'Projects', step: '—', icon: 'folder' } : STEPS[0])));
         const initials = user.name ? user.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() : 'CU';
 
         return `
@@ -1361,6 +1364,18 @@ const App = {
                             <span>New Assessment</span>
                         </button>
                     </div>
+
+                    <div class="nav-label">Workspace</div>
+                    <nav class="side-nav">
+                        <button class="${this.currentView === 'projects' ? 'active' : ''}" onclick="App.navigate('projects')">
+                            <span class="nav-icon">${Icons.get('folder', 'size-4')}</span>
+                            <span>
+                                <b>Projects</b>
+                                <small>Manage projects</small>
+                            </span>
+                            ${this.currentView === 'projects' ? '<span class="active-dot"></span>' : ''}
+                        </button>
+                    </nav>
 
                     <div class="nav-label">Assessment flow</div>
                     <nav class="side-nav" id="sidebar-step-nav">
@@ -1480,6 +1495,7 @@ const App = {
             case 'finding': return this.renderFindingDetail();
             case 'report': return this.renderReport();
             case 'settings': return this.renderSettingsView();
+            case 'projects': return this.renderProjectsView();
             default: return this.renderDashboard();
         }
     },
@@ -7077,6 +7093,150 @@ server {
             total_findings: 0,
             created_at: file?.uploadedAt || new Date().toISOString()
         };
+    },
+
+    // =========================================================
+    // PROJECTS — multi-project management (backed by /api/projects)
+    // =========================================================
+    renderProjectsView() {
+        return `
+            <div class="settings-full-wrap">
+                <div class="settings-compact-header">
+                    <div class="eyebrow">WORKSPACE</div>
+                    <h1>Projects</h1>
+                    <p>Group your assessments by application. Each project holds its own targets and scans.</p>
+                </div>
+
+                <div class="settings-full-card" style="margin-bottom: 1rem;">
+                    <div class="settings-full-card-header">
+                        <div>
+                            <h2>Create a new project</h2>
+                            <p>Give it a name and an optional description.</p>
+                        </div>
+                    </div>
+                    <div style="padding: 0.5rem 1rem 1rem; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center;">
+                        <input id="project-name-input" type="text" placeholder="Project name (e.g. Company Website)" maxlength="120"
+                            style="flex: 1 1 240px; padding: 0.6rem 0.8rem; border: 1px solid var(--border, #e2e8f0); border-radius: 8px; font-size: 0.85rem;" />
+                        <input id="project-desc-input" type="text" placeholder="Short description (optional)" maxlength="1000"
+                            style="flex: 2 1 300px; padding: 0.6rem 0.8rem; border: 1px solid var(--border, #e2e8f0); border-radius: 8px; font-size: 0.85rem;" />
+                        <button type="button" class="button button-primary button-sm" onclick="App.createProject()" style="padding: 0.55rem 1rem; font-size: 0.8rem;">
+                            ${Icons.get('plus', 'size-3.5')}
+                            <span>Create</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="settings-full-card">
+                    <div class="settings-full-card-header">
+                        <div>
+                            <h2>Your projects</h2>
+                            <p>Projects you own, with their targets and scan counts.</p>
+                        </div>
+                        <button type="button" class="button button-sm" onclick="App.loadProjects()" style="padding: 0.35rem 0.75rem; font-size: 0.75rem;">
+                            ${Icons.get('search', 'size-3.5')}
+                            <span>Refresh</span>
+                        </button>
+                    </div>
+                    <div class="settings-history-list" id="projects-rows-container">
+                        <div style="padding: 1.5rem; text-align: center; color: var(--text-muted, #64748b); font-size: 0.85rem;">Loading projects…</div>
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    async loadProjects() {
+        const container = document.getElementById('projects-rows-container');
+        try {
+            const res = await API.request('projects');
+            this.projectsList = (res && res.projects) ? res.projects : [];
+        } catch (err) {
+            this.projectsList = [];
+            if (container) {
+                container.innerHTML = `<div style="padding: 1.25rem; text-align: center; color: var(--danger, #ef4444); font-size: 0.85rem;">Could not load projects: ${escapeHtml(err.message || 'error')}</div>`;
+            }
+            return;
+        }
+        if (container) {
+            container.innerHTML = this.renderProjectRows();
+            if (window.I18n && typeof window.I18n.translateDOM === 'function') {
+                window.I18n.translateDOM(container);
+            }
+        }
+    },
+
+    renderProjectRows() {
+        const list = this.projectsList || [];
+        if (list.length === 0) {
+            return `<div style="padding: 1.5rem; text-align: center; color: var(--text-muted, #64748b); font-size: 0.85rem;">No projects yet. Create your first project above.</div>`;
+        }
+        return list.map(p => {
+            const targets = p.targets || [];
+            const targetCount = (p._count && p._count.targets) != null ? p._count.targets : targets.length;
+            const reportCount = (p._count && p._count.reports) != null ? p._count.reports : 0;
+            const targetsHtml = targets.length > 0
+                ? targets.slice(0, 5).map(t => `
+                    <div style="display:flex; align-items:center; gap:0.5rem; font-size:0.72rem; color:var(--text-muted,#64748b); padding:2px 0;">
+                        ${Icons.get('globe', 'size-3')}
+                        <span style="direction:ltr;">${escapeHtml(t.url || '—')}</span>
+                        <span style="background:#f1f5f9; border-radius:4px; padding:0 6px;">${escapeHtml(t.environment || 'PRODUCTION')}</span>
+                        <span style="color:${t.authorizationStatus === 'VERIFIED' || t.authorizationStatus === 'APPROVED' ? '#15803d' : '#b45309'};">${escapeHtml(t.authorizationStatus || 'PENDING')}</span>
+                    </div>`).join('')
+                : `<div style="font-size:0.72rem; color:var(--text-muted,#64748b);">No targets yet.</div>`;
+            return `
+                <div class="settings-history-row" style="flex-direction:column; align-items:stretch; gap:0.5rem;">
+                    <div style="display:flex; align-items:center; gap:0.75rem;">
+                        <span class="nav-icon" style="color:var(--primary,#2563eb);">${Icons.get('folder', 'size-4')}</span>
+                        <div style="flex:1;">
+                            <div style="font-weight:700; font-size:0.9rem; color:inherit;">${escapeHtml(p.name)}</div>
+                            <div style="font-size:0.75rem; color:var(--text-muted,#64748b);">${escapeHtml(p.description || 'No description')}</div>
+                        </div>
+                        <span style="font-size:0.72rem; color:var(--text-muted,#64748b);">${targetCount} target(s) · ${reportCount} report(s)</span>
+                        <button type="button" class="history-clear-icon-btn" title="Delete project" onclick="App.deleteProject(${p.id}, '${escapeHtml((p.name || '').replace(/'/g, ''))}')">
+                            ${Icons.get('trash', 'size-3.5')}
+                        </button>
+                    </div>
+                    <div style="padding-left: 1.75rem;">${targetsHtml}</div>
+                </div>
+            `;
+        }).join('');
+    },
+
+    async createProject() {
+        const nameEl = document.getElementById('project-name-input');
+        const descEl = document.getElementById('project-desc-input');
+        const name = nameEl ? nameEl.value.trim() : '';
+        const description = descEl ? descEl.value.trim() : '';
+        if (!name) {
+            showToast('Please enter a project name.', 'error');
+            if (nameEl) nameEl.focus();
+            return;
+        }
+        try {
+            await API.request('projects', {
+                method: 'POST',
+                body: JSON.stringify({ name, description }),
+            });
+            if (nameEl) nameEl.value = '';
+            if (descEl) descEl.value = '';
+            showToast(`Project "${name}" created.`, 'success');
+            await this.loadProjects();
+        } catch (err) {
+            showToast(`Could not create project: ${err.message || 'error'}`, 'error');
+        }
+    },
+
+    async deleteProject(id, name) {
+        if (!window.confirm(`Delete project "${name || id}" and all its targets and scans? This cannot be undone.`)) {
+            return;
+        }
+        try {
+            await API.request(`projects/${id}`, { method: 'DELETE' });
+            showToast('Project deleted.', 'success');
+            await this.loadProjects();
+        } catch (err) {
+            showToast(`Could not delete project: ${err.message || 'error'}`, 'error');
+        }
     },
 
     renderSettingsView() {
