@@ -157,6 +157,8 @@
         "Identify and prioritize vulnerabilities without making changes": "اكتشاف وتصنيف الثغرات الأمنية دون إجراء أي تعديل برمجى",
         "Identify and prioritize vulnerabilities without making changes.": "اكتشاف وتصنيف الثغرات الأمنية دون إجراء أي تعديل برمجى.",
         "You're always in control": "أنت دائماً صاحب القرار والتحكم",
+        "You’re always in control": "أنت دائماً صاحب القرار والتحكم",
+        "Full assessment, automated fixes, and validation testing.": "فحص أمني شامل، ترقيعات تلقائية، واختبارات تحقق موثقة.",
         "We never deploy changes automatically. Review and approve every suggested fix before applying it.": "نحن لا نطبق أي تعديل تلقائياً أبداً. يمكنك مراجعة واعتماد كل ترقيع قبل تطبيقه.",
         "We never deploy changes automatically. Review and approve every suggested fix before applying it": "نحن لا نطبق أي تعديل تلقائياً أبداً. يمكنك مراجعة واعتماد كل ترقيع قبل تطبيقه",
         "COMPLETE": "شامل",

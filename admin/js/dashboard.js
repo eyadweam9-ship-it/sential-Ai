@@ -87,6 +87,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Verify the current administrator profile
+  // Current active authorization requests filter (declared before the first load uses it)
+  let currentAuthFilter = 'ALL';
+
   try {
     const data = await apiFetch('api/admin/me');
     if (navAdminName && data.user) {
@@ -141,9 +144,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       console.error('Stats loading error:', error);
     }
   }
-
-  // Current active authorization requests filter
-  let currentAuthFilter = 'ALL';
 
   // Load Target Authorization Requests
   async function loadAuthRequests(filter = 'ALL') {
