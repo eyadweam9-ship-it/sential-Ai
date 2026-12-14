@@ -497,6 +497,9 @@ const App = {
             const maxStep = this.scanState.maxUnlockedStep || 1;
             if (targetStep.step > maxStep) {
                 showToast(`Step ${targetStep.step} (${targetStep.label}) is locked. Please proceed step-by-step.`, 'error');
+                // Opening a locked step by URL used to leave a blank page: show the furthest open step instead.
+                const fallback = STEPS.find(s => s.step === maxStep) || STEPS[0];
+                if (fallback && fallback.id !== viewName) this.navigate(fallback.id, true);
                 return;
             }
         }

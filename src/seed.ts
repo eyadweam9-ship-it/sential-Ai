@@ -2,6 +2,12 @@ import dotenv from 'dotenv';
 dotenv.config();
 import bcrypt from 'bcryptjs';
 import { prisma } from './config/db';
+import crypto from 'crypto';
+
+/** 20 characters with upper, lower, digit and symbol, so it passes the signup password policy. */
+function randomPassword(): string {
+  return `Sa${crypto.randomBytes(12).toString('base64url')}#7`;
+}
 
 async function main() {
   console.log('🌱 Starting Database Seeding on SQLite (prisma/dev.db)...');
@@ -16,9 +22,12 @@ async function main() {
   await prisma.project.deleteMany({});
   await prisma.user.deleteMany({});
 
-  // 1. Create Hashed Passwords
-  const adminPasswordHash = await bcrypt.hash('graduationProject77@1', 10);
-  const userPasswordHash = await bcrypt.hash('User@123456', 10);
+  // 1. Create Hashed Passwords. They come from .env (SEED_ADMIN_PASSWORD / SEED_USER_PASSWORD) and are
+  // never stored in the code; when one is not set, a random one is generated and shown once below.
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD || randomPassword();
+  const userPassword = process.env.SEED_USER_PASSWORD || randomPassword();
+  const adminPasswordHash = await bcrypt.hash(adminPassword, 10);
+  const userPasswordHash = await bcrypt.hash(userPassword, 10);
 
   // 2. Create Admin Account (role = "ADMIN")
   const admin = await prisma.user.create({
@@ -121,12 +130,12 @@ async function main() {
   console.log('------------------------------------------------------');
   console.log('👑 ADMIN ACCOUNT:');
   console.log('   Email:    admin@scanner.local');
-  console.log('   Password: graduationProject77@1');
+  console.log(`   Password: ${process.env.SEED_ADMIN_PASSWORD ? '(SEED_ADMIN_PASSWORD from .env)' : adminPassword + '  <- generated, shown only now'}`);
   console.log('   Role:     ADMIN (Access Granted)');
   console.log('------------------------------------------------------');
   console.log('👤 REGULAR USER ACCOUNT (To test rejection):');
   console.log('   Email:    analyst@scanner.local');
-  console.log('   Password: User@123456');
+  console.log(`   Password: ${process.env.SEED_USER_PASSWORD ? '(SEED_USER_PASSWORD from .env)' : userPassword + '  <- generated, shown only now'}`);
   console.log('   Role:     USER (Access Denied - role != admin)');
   console.log('======================================================\n');
 }

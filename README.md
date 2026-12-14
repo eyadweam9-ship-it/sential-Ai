@@ -108,10 +108,10 @@ npm run dev
 
 - **Admin Account (حساب المدير):**
   - **Email:** `admin@scanner.local`
-  - **Password:** `graduationProject77@1`
+  - **Password:** set `SEED_ADMIN_PASSWORD` in `.env` before `npm run seed` (if empty, a random one is printed once)
   - **Role:** `ADMIN` *(صلاحية كاملة للدخول)*
 
 - **Regular User (حساب مستخدم عادي):**
   - **Email:** `analyst@scanner.local`
-  - **Password:** `User@123456`
+  - **Password:** set `SEED_USER_PASSWORD` in `.env` before `npm run seed` (if empty, a random one is printed once)
   - **Role:** `USER` *(مستخدم عادي - يتم رفض دخوله لصفحات الأدمن بـ 403)*
