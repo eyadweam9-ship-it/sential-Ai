@@ -330,7 +330,7 @@
         </tr>
         <tr>
           <td><strong>4. العضو 4</strong></td>
-          <td><strong>Sec 4:</strong> Data Sources/Acquisition (KB 970+ CWE), Functional &amp; Non-Functional Req., Evaluation Metrics</td>
+          <td><strong>Sec 4:</strong> Data Sources/Acquisition (KB 970 CWE), Functional &amp; Non-Functional Req., Evaluation Metrics</td>
           <td><strong>Ch 3:</strong> `3.1` FR, `3.2` NFR, `3.3` Use Case Diagram, Actors &amp; User Stories</td>
           <td><strong>Use Case Diagram</strong> + Knowledge Base Volume Chart</td>
           <td>~2.2 د</td>
@@ -352,7 +352,7 @@
         <tr>
           <td><strong>7. العضو 7</strong></td>
           <td><strong>Sec 5 (Part C) + Sec 6:</strong> Modeling/Algorithms + PoC Scope, Experimental Setup, Findings, Risks &amp; Mitigation</td>
-          <td><strong>Ch 5 (`5.2`) + Ch 6:</strong> 3-Profile Logic &amp; 45+ Tools, Unit/Integration/Security/Perf Tests</td>
+          <td><strong>Ch 5 (`5.2`) + Ch 6:</strong> 3-Profile Logic &amp; 10+ Tools + 30+ Engines, Unit/Integration/Security/Perf Tests</td>
           <td><strong>3-Profile Routing Flowchart</strong> + Test Benchmark Chart (21/21)</td>
           <td>~2.3 د</td>
         </tr>
@@ -377,14 +377,14 @@
     <div class="edge-grid">
       <div class="edge-card">
         <strong>1. بوابة التصريح القانوني + حماية الـ SSRF (Authorization Gate)</strong>
-        على عكس الأدوات المفتوحة التي تُستغل في مهاجمة الغير، يفرض النظام إثبات ملكية الدومين بـ 3 طرق (DNS TXT، ملف HTTPS، أو خطاب تفويض موثق يراجعه الأدمن)، مع منع فحص الشبكات الداخلية (RFC1918 / Cloud Metadata).
+        على عكس الأدوات المفتوحة التي تُستغل في مهاجمة الغير، يفرض النظام إثبات ملكية الدومين بـ 3 طرق (DNS TXT، ملف HTTPS، أو خطاب تفويض موثق يراجعه الأدمن) يتحقق منها الـ Backend فعليًا، مع منع فحص الشبكات الداخلية (RFC1918 / Cloud Metadata). (ملاحظة: يوجد وضع عرض تجريبي للدومينات الوهمية فقط لتسهيل الديمو، ولا يُطبَّق على الدومينات الحقيقية.)
       </div>
       <div class="edge-card">
         <strong>2. الفصل المعماري الصارم لـ 3 بروفايلات (SAST / DAST / Hybrid)</strong>
         نظام ذكي يفصل بين وضع <code>Development (PURE_SAST)</code> حيث تُلغى أدوات الروابط آلياً، و <code>Staging/Production (URL_DAST)</code> بحماية Rate-Limit، والوضع الهجين <code>HYBRID_DAST_SAST</code> الذي يربط سطر الكود بالطلب الحي.
       </div>
       <div class="edge-card">
-        <strong>3. محرك الـ 45+ أداة وقاعدة معرفة موحدة (970+ CWE)</strong>
+        <strong>3. محرك 10+ أدوات صناعية و30+ محرك داخلي وقاعدة معرفة موحّدة (970 CWE)</strong>
         دمج أدوات صناعية قياسية (ZAP, Nuclei, Semgrep, Gitleaks, Checkov, Trivy, OSV, WhatWeb, TestSSL, WPScan) مع محركات مطوّرة داخلياً (Raw TLS Socket, Form XSS Fuzzer, SQLi, SSTI, LFI/Command, Cloud Leaks, SSRF, IDOR/BOLA, JWT, GraphQL, Intent Compiler).
       </div>
       <div class="edge-card">
@@ -411,7 +411,7 @@
         <h4>أ. صفحة الغلاف والبيانات الإدارية (GP-1 Sec 1)</h4>
         <p>يعرض اسم المشروع: <strong>Sential AI — Autonomous Multi-Tool Web &amp; Code Security Assessment Platform</strong>، أسماء أعضاء الفريق الـ 8 وأدوارهم، السادة المشرفين، الكلية والقسم، ثم يعرض الـ <strong>Abstract</strong> الرسمي (جاهز في السلايد):</p>
         <div class="abstract-box">
-          <strong>Abstract (185 words):</strong> Modern web applications face escalating cyber threats across source code, dependencies, and live endpoints. Existing enterprise scanners are expensive and complex, while free tools suffer from high false positives, lack unified SAST+DAST correlation, and provide no safeguards against unauthorized scanning. This project presents <strong>Sential AI</strong>, an autonomous, MENA-ready web and source-code security assessment platform. Sential AI enforces an ethical Authorization Gate (DNS TXT, HTTPS File, or Admin-approved Written Letter) alongside strict SSRF boundaries before scanning. Its planning engine isolates three execution profiles—PURE_SAST (Development), URL_BASED_DAST (Staging/Production), and HYBRID_DAST_SAST—orchestrating over 45 tools and custom engines including Semgrep, CodeQL, Gitleaks, OWASP ZAP, Nuclei, Form XSS Fuzzing, Raw TLS Handshaking, and a 970+ CWE Knowledge Base. Furthermore, it integrates a Zero-Noise False-Positive Filter, Incremental Delta Caching, and Bilingual (Arabic/English) Executive and Technical Reporting with SARIF 2.1.0 export. In GP-1, a full working prototype built with TypeScript, Node.js, Express, and SQLite/Prisma achieved a 100% pass rate across 19 automated test suites, establishing a solid foundation for GP-2 expansion.
+          <strong>Abstract:</strong> Modern web applications face escalating cyber threats across source code, dependencies, and live endpoints. Existing enterprise scanners are expensive and complex, while free tools suffer from high false positives, lack unified SAST+DAST correlation, and provide no safeguards against unauthorized scanning. This project presents <strong>Sential AI</strong>, an autonomous, MENA-ready web and source-code security assessment platform. Sential AI enforces an ethical Authorization Gate (DNS TXT, HTTPS File, or Admin-approved Written Letter) alongside strict SSRF boundaries before scanning. Its planning engine isolates three execution profiles—PURE_SAST (Development), URL_BASED_DAST (Staging/Production), and HYBRID_DAST_SAST—orchestrating 10+ integrated industry tools and 30+ custom engines including Semgrep, Gitleaks, OWASP ZAP, Nuclei, Form XSS Fuzzing, Raw TLS Handshaking, and a 970-entry CWE Knowledge Base. Furthermore, it integrates a context-aware False-Positive Filter and Bilingual (Arabic/English) Executive and Technical Reporting with SARIF 2.1.0 export. In GP-1, a full working prototype built with TypeScript, Node.js, Express, and SQLite/Prisma achieved a 100% pass rate across 21 automated test suites, establishing a solid foundation for GP-2 expansion.
         </div>
         <h4>ب. الخلفية والمشكلة والدافع (GP-1 Sec 2 + Book 1.1–1.3)</h4>
         <ul>
@@ -432,7 +432,7 @@
       <div class="member-body">
         <h4>أ. الأهداف والنطاق (Book 1.4–1.6 &amp; GP-1 Sec 2)</h4>
         <ul>
-          <li><strong>Primary &amp; Secondary Objectives (1.4):</strong> دمج 12 أداة قياسية + 33 محرك ذكاء وأداء؛ فرض بوابة تصريح قانونية؛ تقليل الإنذارات الكاذبة بنسبة 95%؛ وتوفير تقارير تنفيذية وتقنية بالعربية والإنجليزية.</li>
+          <li><strong>Primary &amp; Secondary Objectives (1.4):</strong> دمج 10+ أدوات صناعية و30+ محرك فحص داخلي؛ فرض بوابة تصريح قانونية؛ تقليل الإنذارات الكاذبة عبر فلتر سياقي وربط الخطورة بالتأكيد (تحسين نوعي، مش رقم مقيس)؛ وتوفير تقارير تنفيذية وتقنية بالعربية والإنجليزية.</li>
           <li><strong>Scope &amp; Limitations — In-Scope vs. Out-of-Scope (1.5):</strong><br>
             ✅ <strong>In-Scope:</strong> فحص السورس كود (ZIP/Folders)، فحص الروابط الحية (Staging/Prod)، الفحص الهجين، استكشاف البورتات والدومينات، التحقق من التوكنز، وتوليد تقارير PDF/HTML/SARIF.<br>
             ❌ <strong>Out-of-Scope:</strong> هجمات حجب الخدمة (DDoS) المدمرة على بيئات الإنتاج، فحص الشبكات الخاصة الداخلية (Blocked via SSRF Shield)، أو التعديل التلقائي غير المصرح به على كود العميل.
@@ -497,7 +497,7 @@
             <tr><td><strong>بوابة تصريح ملكية</strong></td><td>لا يوجد</td><td>لا يوجد</td><td>لا يوجد</td><td>لا يوجد</td><td><strong>3 طرق (DNS / File / Admin)</strong></td></tr>
             <tr><td><strong>دعم العربية و MENA</strong></td><td>إنجليزي فقط</td><td>إنجليزي فقط</td><td>إنجليزي فقط</td><td>إنجليزي فقط</td><td><strong>واجهة وتقارير عربية + إنجليزية</strong></td></tr>
             <tr><td><strong>حماية البيئات (Prod vs Dev)</strong></td><td>يدوي</td><td>لا ينطبق</td><td>يدوي</td><td>محدود</td><td><strong>فصل تلقائي + Rate-Limit</strong></td></tr>
-            <tr><td><strong>تقليل False Positives</strong></td><td>متوسط</td><td>متوسط</td><td>جيد</td><td>متفاوت</td><td><strong>فلتر ذكي 95% + Deduplication</strong></td></tr>
+            <tr><td><strong>تقليل False Positives</strong></td><td>متوسط</td><td>متوسط</td><td>جيد</td><td>متفاوت</td><td><strong>فلتر سياقي + Active PoC + Deduplication</strong></td></tr>
           </tbody>
         </table>
         <h4>ج. الفجوة الهندسية (Research / Engineering Gap)</h4>
@@ -515,13 +515,13 @@
       <div class="member-body">
         <h4>أ. مصادر البيانات ومقاييس التقييم (GP-1 Sec 4)</h4>
         <ul>
-          <li><strong>Knowledge Base &amp; Datasets:</strong> قاعدة معرفة مدمجة تحوي <strong>970+ تعريف CWE</strong> (<span class="code-pill">knowledge-base.service.ts</span>) + قواعد Google OSV &amp; NVD + قوالب Nuclei YAML. التراخيص مفتوحة المصدر (MIT/Apache) وتخضع البيانات الحساسة للتنقية (Secret Redaction).</li>
-          <li><strong>Evaluation Metrics &amp; Success Criteria:</strong> اجتياز 100% من اختبارات الوحدة (`21/21`)، زمن تحقق URL أقل من `500ms`، تشغيل الأدوات حتى اكتمالها الطبيعي بدل قطعها بوقت ثابت، وتقليص الإنذارات الكاذبة عبر الفلتر السياقي وربط الخطورة بالتأكيد.</li>
+          <li><strong>Knowledge Base &amp; Datasets:</strong> قاعدة معرفة مدمجة تحوي <strong>970 تعريف CWE</strong> (<span class="code-pill">knowledge-base.service.ts</span>) + قواعد Google OSV &amp; NVD + قوالب Nuclei YAML. التراخيص مفتوحة المصدر (MIT/Apache) وتخضع البيانات الحساسة للتنقية (Secret Redaction).</li>
+          <li><strong>Evaluation Metrics &amp; Success Criteria:</strong> اجتياز 100% من اختبارات الوحدة (`21/21`)، زمن تحقق URL سريع (هدف &lt; `500ms`)، تشغيل الأدوات حتى اكتمالها الطبيعي بدل قطعها بوقت ثابت، وتقليص الإنذارات الكاذبة عبر الفلتر السياقي وربط الخطورة بالتأكيد.</li>
         </ul>
         <h4>ب. المتطلبات الوظيفية وغير الوظيفية (Book 3.1–3.2)</h4>
         <ul>
           <li><strong>User Functional Req (3.1.1):</strong> التسجيل/الدخول، اختيار البيئة والنوع، إثبات الملكية، متابعة تقدم الفحص لحظياً، استعراض التفاصيل، وتحميل تقارير HTML/PDF/SARIF.</li>
-          <li><strong>System Functional Req (3.1.2):</strong> التحقق من SSRF، تخطيط المهام حسب البروفايل، تشغيل 45+ أداة ومحرك، تطبيع ودمج النتائج (Deduplication)، مراجعة الأدمن لخطابات التفويض.</li>
+          <li><strong>System Functional Req (3.1.2):</strong> التحقق من SSRF، تخطيط المهام حسب البروفايل، تشغيل 10+ أدوات و30+ محرك فحص، تطبيع ودمج النتائج (Deduplication)، مراجعة الأدمن لخطابات التفويض.</li>
           <li><strong>Non-Functional Req (3.2):</strong> الأمان (JWT, bcrypt, RBAC, SSRF Shield, بوابة طلبات آمنة للقراءة فقط على الإنتاج)، الأداء (تحكّم في المعدّل Rate Limiting وزحف مشترك موحّد)، سهولة الاستخدام (RTL Arabic &amp; Dark/Light Theme).</li>
         </ul>
         <h4>ج. تحليل حالات الاستخدام (Use Case Diagram, Actors &amp; User Stories — Book 3.3)</h4>
@@ -555,7 +555,7 @@
 
             <!-- Actor 3: External Tools -->
             <rect x="630" y="205" width="110" height="36" rx="6" fill="#f3e8ff" stroke="#7e22ce" stroke-width="1.5"/>
-            <text x="685" y="227" text-anchor="middle" font-family="Manrope, Arial" font-size="10.5" font-weight="bold" fill="#581c87">45+ Engines &amp; AI</text>
+            <text x="685" y="227" text-anchor="middle" font-family="Manrope, Arial" font-size="10.5" font-weight="bold" fill="#581c87">Tools &amp; Engines</text>
 
             <!-- Use Cases -->
             <ellipse cx="305" cy="70" rx="105" ry="18" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
@@ -646,7 +646,7 @@
             <text x="677" y="80" text-anchor="middle" font-family="Manrope, Arial" font-size="10" fill="#334155">Prisma ORM</text>
             <text x="677" y="98" text-anchor="middle" font-family="Manrope, Arial" font-size="10" fill="#334155">SQLite (dev.db)</text>
             <text x="677" y="116" text-anchor="middle" font-family="Manrope, Arial" font-size="10" fill="#334155">970+ CWE KB</text>
-            <text x="677" y="134" text-anchor="middle" font-family="Manrope, Arial" font-size="10" fill="#334155">Gemini / OSV Sync</text>
+            <text x="677" y="134" text-anchor="middle" font-family="Manrope, Arial" font-size="10" fill="#334155">Rule Engine / OSV Sync</text>
           </svg>
         </div>
 
@@ -822,7 +822,7 @@
             <line x1="172" y1="125" x2="57" y2="125" stroke="#10b981" stroke-width="1.4" stroke-dasharray="3,2"/>
             <text x="114" y="120" text-anchor="middle" font-size="8.5" fill="#15803d">3. Gate CLEARED</text>
             <line x1="57" y1="150" x2="295" y2="150" stroke="#2563eb" stroke-width="1.4"/>
-            <text x="176" y="145" text-anchor="middle" font-size="8.5">4. Start Scan -&gt; Run 45+ Tools</text>
+            <text x="176" y="145" text-anchor="middle" font-size="8.5">4. Start Scan -&gt; Run Tools &amp; Engines</text>
             <line x1="295" y1="178" x2="57" y2="178" stroke="#7e22ce" stroke-width="1.4" stroke-dasharray="3,2"/>
             <text x="176" y="173" text-anchor="middle" font-size="8.5" fill="#581c87">5. Poll Progress -&gt; PDF/SARIF</text>
 
@@ -856,7 +856,7 @@
         </div>
         <h4>ب. الـ Tech Stack ومنهجية التطوير ورحلة الـ 7 خطوات (Book 4.2–4.3 + 5.1)</h4>
         <ul>
-          <li><strong>Tech Stack &amp; Agile (5.1):</strong> تطوير بـ Agile Sprints؛ الواجهة <code>HTML5/CSS3/Vanilla JS SPA</code> (خفة وسرعة مع Dark/Light Theme و RTL عربي)؛ الباك إند <code>Node.js + TypeScript + Express 5</code>؛ قاعدة البيانات <code>SQLite + Prisma ORM</code>؛ والذكاء الاصطناعي <code>Google Gemini + 970+ CWE KB</code>.</li>
+          <li><strong>Tech Stack &amp; Agile (5.1):</strong> تطوير بـ Agile Sprints؛ الواجهة <code>HTML5/CSS3/Vanilla JS SPA</code> (خفة وسرعة مع Dark/Light Theme و RTL عربي)؛ الباك إند <code>Node.js + TypeScript + Express 5</code>؛ قاعدة البيانات <code>SQLite + Prisma ORM</code>؛ ومحرك التحليل <code>محرك قواعد حتمي (Deterministic Rule Engine) + 970 CWE KB</code> مع إمكانية ربط LLM خارجي اختياريًا.</li>
           <li><strong>API &amp; Auth Flow (4.2.3–4.2.4):</strong> توثيق بـ <code>JWT + bcrypt</code> مع حماية لوحة الأدمن (`role === 'ADMIN'`)، ومسارات <code>/api/scans/*</code> و <code>/api/authorization/*</code> و <code>/api/ai/chat</code>.</li>
           <li><strong>UI/UX 7-Step Flow (4.3.1–4.3.2):</strong> Type ➔ Environment (Dev/Stag/Prod) ➔ Authorization Gate ➔ Live Code Terminal Progress ➔ Tool Matrix Dashboard ➔ Finding Details ➔ Assessment Report.</li>
         </ul>
@@ -871,7 +871,7 @@
         <div class="m-meta">GP-1 Outline: Sec 5(C) &amp; Sec 6 | Book: Ch 5 (5.2) + Ch 6</div>
       </div>
       <div class="member-body">
-        <h4>أ. خوارزمية توجيه السكان الـ 3 ومنطق الـ 45+ أداة (Book 5.2)</h4>
+        <h4>أ. خوارزمية توجيه السكان الـ 3 ومنطق الأدوات والمحركات (Book 5.2)</h4>
         <div class="diagram-box">
           <div class="diagram-caption">مخطط توجيه الفحص الـ 3 (Scan Routing Flowchart — PURE_SAST vs URL_DAST vs HYBRID)</div>
           <svg viewBox="0 0 760 165" xmlns="http://www.w3.org/2000/svg">
@@ -886,7 +886,7 @@
             <!-- Profile 1 -->
             <rect x="20" y="75" width="200" height="75" rx="8" fill="#f3e8ff" stroke="#7e22ce" stroke-width="1.5"/>
             <text x="120" y="94" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#581c87">1. PURE_SAST (Dev / ZIP)</text>
-            <text x="120" y="111" text-anchor="middle" font-size="9" fill="#334155">Runs: Semgrep, CodeQL, Gitleaks,</text>
+            <text x="120" y="111" text-anchor="middle" font-size="9" fill="#334155">Runs: Semgrep, Gitleaks,</text>
             <text x="120" y="124" text-anchor="middle" font-size="9" fill="#334155">Checkov, Trivy, OSV, npm audit</text>
             <text x="120" y="139" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#b91c1c">DAST Tools = SKIPPED strictly</text>
 
@@ -902,7 +902,7 @@
             <text x="640" y="94" text-anchor="middle" font-size="10.5" font-weight="bold" fill="#15803d">3. HYBRID_DAST_SAST</text>
             <text x="640" y="111" text-anchor="middle" font-size="9" fill="#334155">Runs Full DAST + SAST Pipeline</text>
             <text x="640" y="124" text-anchor="middle" font-size="9" fill="#334155">Correlates Network + Source Line</text>
-            <text x="640" y="139" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#15803d">95% Zero-Noise AI Filter + Dedup</text>
+            <text x="640" y="139" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#15803d">Context Filter + Active PoC + Dedup</text>
           </svg>
         </div>
 
@@ -931,7 +931,7 @@
         <ul>
           <li><strong>Live Demo (`http://localhost:5000`):</strong> استعراض الـ 3 بيئات، بوابة التفويض، لوحة الأدمن بحساب `admin@scanner.local`، ونتائج فحص جاهزة مع تحميل التقرير العربي/الإنجليزي.</li>
           <li><strong>Evaluation &amp; UAT (7.2):</strong> تحقق 100% من أهداف GP-1 وتغطية أوسع من المنافسين في التوثيق القانوني وفحص الكود والرابط معاً.</li>
-          <li><strong>Challenges Faced (7.2.4):</strong> توحيد مخرجات 45 أداة مختلفة داخل Fingerprint واحد، وموازنة سرعة الفحص في المواقع الحية عبر تقييد Production Safe-Mode.</li>
+          <li><strong>Challenges Faced (7.2.4):</strong> توحيد مخرجات الأدوات والمحركات المختلفة داخل Fingerprint واحد، وموازنة سرعة الفحص في المواقع الحية عبر تقييد Production Safe-Mode.</li>
         </ul>
 
         <h4>ب. خطة العمل للترم الثاني (GP-2 Timeline — GP-1 Sec 7) والعمل المستقبلي (Book Ch 8)</h4>
@@ -963,6 +963,178 @@
 
         <h4>ج. المراجع والملاحق (GP-1 Sec 8 &amp; References)</h4>
         <p>يُختم العرض بذكر المراجع الموثقة بنظام IEEE/ACM (OWASP Top 10 2021, OWASP ASVS, NIST SP 800-53, MITRE CWE Taxonomy, OASIS SARIF v2.1.0 Spec) + الملاحق (روابط Repo، تقارير الـ PDF، وملف الـ Prisma Schema) وفتح باب أسئلة اللجنة.</p>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- الملاحق الأكاديمية: استكمال بنود الترم الأول -->
+    <!-- ========================================================================= -->
+    <div class="section-title">
+      <span>📎 الملاحق الأكاديمية (Academic Appendices) — استكمال بنود تقييم الترم الأول</span>
+      <span class="badge badge-blue">GP-1 Academic Completeness</span>
+    </div>
+
+    <div class="member-block break-allow">
+      <div class="member-head">
+        <div class="m-title">أ. دراسة الجدوى (Feasibility Study)</div>
+        <div class="m-meta">GP-1 Sec 2 / Book Ch 1</div>
+      </div>
+      <div class="member-body">
+        <table class="data-table">
+          <thead><tr><th style="width:22%;">نوع الجدوى</th><th>التقييم</th></tr></thead>
+          <tbody>
+            <tr><td><strong>تقنية (Technical)</strong></td><td>كل المكوّنات متاحة ومجرَّبة: Node.js/TypeScript/Express/Prisma، وأدوات فحق مفتوحة المصدر (ZAP, Nuclei, Semgrep, Gitleaks, Trivy, OSV, Checkov). النموذج الأولي شغّال فعليًا وبيعدّي 21 اختبار وحدة — فالجدوى التقنية مثبتة عمليًا.</td></tr>
+            <tr><td><strong>اقتصادية (Economic)</strong></td><td>التكلفة شبه صفرية: كل الأدوات والمكتبات مفتوحة المصدر (MIT/Apache)، والاستضافة التطويرية محلية (SQLite). البديل التجاري (Burp Pro/Acunetix/Nessus) يكلّف آلاف الدولارات سنويًا — ففيه وفر حقيقي للشركات الصغيرة.</td></tr>
+            <tr><td><strong>تشغيلية (Operational)</strong></td><td>الواجهة Self-Serve بعربي/إنجليزي وRTL، وبوابة التصريح تمنع الاستخدام غير القانوني. الفئة المستهدفة (مطورون/SecOps/إدارة) تقدر تشغّل فحص وتقرأ تقرير من غير خبرة أمنية عميقة.</td></tr>
+            <tr><td><strong>زمنية (Schedule)</strong></td><td>النطاق المطلوب للترم الأول (نموذج أولي + تصميم + توثيق) اكتمل ضمن الجدول؛ المزايا المتقدمة موزّعة على الترم الثاني (انظر الجدول الزمني أدناه).</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="member-block break-allow">
+      <div class="member-head">
+        <div class="m-title">ب. منهجية التطوير (Development Methodology)</div>
+        <div class="m-meta">Book Ch 5 (5.1)</div>
+      </div>
+      <div class="member-body">
+        <p>اتبع الفريق منهجية <strong>Agile / Incremental</strong> بسبرنتس قصيرة، لأن متطلبات أدوات الأمان بتتغيّر وبتتكشف تدريجيًا مع كل أداة بتتدمج — فالتطوير التكراري أنسب من Waterfall الخطّي.</p>
+        <table class="data-table">
+          <thead><tr><th style="width:18%;">السبرنت</th><th>التركيز</th><th style="width:22%;">المخرَج</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Sprint 1</strong></td><td>التحليل والمتطلبات ودراسة الأدوات المنافسة</td><td>وثيقة المتطلبات + المقارنة</td></tr>
+            <tr><td><strong>Sprint 2</strong></td><td>التصميم المعماري وقاعدة البيانات (ERD/Prisma) وبوابة التصريح</td><td>المخططات + Auth Gate</td></tr>
+            <tr><td><strong>Sprint 3</strong></td><td>دمج أدوات الفحص والأوركستريتور وتطبيع النتائج</td><td>خط الفحص SAST/DAST</td></tr>
+            <tr><td><strong>Sprint 4</strong></td><td>التقارير (AR/EN + PDF + SARIF) والاختبارات والتصليب الأمني</td><td>النموذج الأولي المكتمل</td></tr>
+          </tbody>
+        </table>
+        <p>أدوات الإدارة: Git/GitHub للتحكّم في الإصدارات، ومراجعات كود دورية بين الأعضاء.</p>
+      </div>
+    </div>
+
+    <div class="member-block break-allow">
+      <div class="member-head">
+        <div class="m-title">ج. منهجية الاستبيان (Survey Methodology)</div>
+        <div class="m-meta">Book 1.7–1.9</div>
+      </div>
+      <div class="member-body">
+        <p>تم جمع احتياجات السوق عبر استبيان إلكتروني موجّه لمطوّرين ومهندسي أمن.</p>
+        <table class="data-table">
+          <thead><tr><th style="width:26%;">البند</th><th>التفاصيل</th></tr></thead>
+          <tbody>
+            <tr><td><strong>العيّنة (Sample)</strong></td><td>[يملأ الفريق العدد الحقيقي: ___ مشارك] — عيّنة ميسّرة من مطوّرين/SecOps.</td></tr>
+            <tr><td><strong>الأداة (Instrument)</strong></td><td>استمارة Google Forms، أسئلة مغلقة (Likert / نعم-لا) + سؤالين مفتوحين.</td></tr>
+            <tr><td><strong>طريقة التوزيع</strong></td><td>مجموعات تقنية ومجتمعات أمن سيبراني أونلاين.</td></tr>
+            <tr><td><strong>التحليل</strong></td><td>نِسَب مئوية وصفية (Descriptive). النتائج في الرسم البياني بالأعلى.</td></tr>
+          </tbody>
+        </table>
+        <div class="handoff-pill">⚠️ ملاحظة للفريق: لازم تتأكدوا من العدد الحقيقي للمشاركين وتكتبوه، لأن اللجنة غالبًا هتسأل "الاستبيان اتعمل على كام شخص وإزاي؟".</div>
+      </div>
+    </div>
+
+    <div class="member-block break-allow">
+      <div class="member-head">
+        <div class="m-title">د. إدارة مخاطر المشروع (Risk Management)</div>
+        <div class="m-meta">GP-1 Sec 6</div>
+      </div>
+      <div class="member-body">
+        <table class="data-table">
+          <thead><tr><th style="width:30%;">المخاطرة</th><th style="width:14%;">الاحتمال/الأثر</th><th>خطة التخفيف</th></tr></thead>
+          <tbody>
+            <tr><td>خنق الموقع للطلبات أثناء الفحص</td><td>متوسط / متوسط</td><td>إعادة استخدام بيانات الزحف المشترك + التحكّم في المعدّل (Rate Limiting)</td></tr>
+            <tr><td>رفع ملف خبيث (Zip-Slip / Zip-Bomb)</td><td>متوسط / عالي</td><td>فك آمن يمنع المسارات الخارجة ويحدّ الحجم المفكوك وعدد الملفات</td></tr>
+            <tr><td>أداة فحص ما تشتغلش على البيئة</td><td>عالي / منخفض</td><td>تُعرَض كـ Skip صريح بسبب واضح، والفحص يكمل بباقي الأدوات</td></tr>
+            <tr><td>إساءة استخدام المنصّة ضد مواقع الغير</td><td>منخفض / عالي</td><td>بوابة تصريح إلزامية + حظر الشبكات الداخلية (SSRF Shield)</td></tr>
+            <tr><td>انسحاب/غياب عضو من الفريق</td><td>منخفض / متوسط</td><td>توثيق كل مكوّن + توزيع المعرفة ومراجعات الكود المشتركة</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="member-block break-allow">
+      <div class="member-head">
+        <div class="m-title">هـ. توزيع مساهمة الأعضاء (Team Contribution Breakdown)</div>
+        <div class="m-meta">GP-1 Sec 1 / Sec 8</div>
+      </div>
+      <div class="member-body">
+        <table class="data-table">
+          <thead><tr><th style="width:10%;">العضو</th><th style="width:26%;">الاسم</th><th>المساهمة الأساسية</th></tr></thead>
+          <tbody>
+            <tr><td><strong>1</strong></td><td>[الاسم]</td><td>قيادة الفريق + الخلفية والمشكلة والدافع</td></tr>
+            <tr><td><strong>2</strong></td><td>[الاسم]</td><td>الأهداف والنطاق وأصحاب المصلحة والاستبيان</td></tr>
+            <tr><td><strong>3</strong></td><td>[الاسم]</td><td>الدراسات السابقة والمقارنة التنافسية</td></tr>
+            <tr><td><strong>4</strong></td><td>[الاسم]</td><td>المتطلبات ومقاييس النجاح وحالات الاستخدام</td></tr>
+            <tr><td><strong>5</strong></td><td>[الاسم]</td><td>التصميم المعماري وقاعدة البيانات (ERD/Class)</td></tr>
+            <tr><td><strong>6</strong></td><td>[الاسم]</td><td>الـSequence/State + الـAPI + الـTech Stack + UI/UX</td></tr>
+            <tr><td><strong>7</strong></td><td>[الاسم]</td><td>خوارزميات الفحص والـPoC والاختبارات والمخاطر</td></tr>
+            <tr><td><strong>8</strong></td><td>[الاسم]</td><td>العرض الحي وخطة GP-2 والخاتمة والمراجع</td></tr>
+          </tbody>
+        </table>
+        <div class="handoff-pill">⚠️ املأوا الأسماء الحقيقية مكان [الاسم].</div>
+      </div>
+    </div>
+
+    <div class="member-block break-allow">
+      <div class="member-head">
+        <div class="m-title">و. الجدول الزمني للترم الأول (GP-1 Timeline)</div>
+        <div class="m-meta">GP-1 Sec 7</div>
+      </div>
+      <div class="member-body">
+        <table class="data-table">
+          <thead><tr><th style="width:20%;">المرحلة</th><th style="width:22%;">الفترة التقريبية</th><th>الأنشطة</th></tr></thead>
+          <tbody>
+            <tr><td><strong>التحليل</strong></td><td>الشهر 1</td><td>تحديد المشكلة، الاستبيان، دراسة الأدوات المنافسة، المتطلبات</td></tr>
+            <tr><td><strong>التصميم</strong></td><td>الشهر 2</td><td>المعمارية، ERD، DFD، Use-Cases، تصميم بوابة التصريح والـUI</td></tr>
+            <tr><td><strong>التنفيذ الأولي</strong></td><td>الشهر 3</td><td>دمج الأدوات، الأوركستريتور، التقارير، بوابة التصريح</td></tr>
+            <tr><td><strong>الاختبار والتوثيق</strong></td><td>الشهر 4</td><td>اختبارات الوحدة (21/21)، التصليب الأمني، كتاب المناقشة</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="member-block break-allow">
+      <div class="member-head">
+        <div class="m-title">ز. تتبُّع المتطلبات (Requirements Traceability Summary)</div>
+        <div class="m-meta">91 متطلبًا عبر 9 أقسام</div>
+      </div>
+      <div class="member-body">
+        <table class="data-table">
+          <thead><tr><th>القسم</th><th style="width:12%;">مكتمل</th><th style="width:12%;">جزئي</th><th style="width:14%;">ترم تاني</th></tr></thead>
+          <tbody>
+            <tr><td>المصادقة والمستخدمين (8)</td><td>8</td><td>—</td><td>—</td></tr>
+            <tr><td>إدارة المشاريع (8)</td><td>API كامل</td><td>واجهة متعددة المشاريع</td><td>—</td></tr>
+            <tr><td>التصريح والتحقق (8)</td><td>8</td><td>—</td><td>—</td></tr>
+            <tr><td>إدارة الفحص (11)</td><td>11</td><td>—</td><td>—</td></tr>
+            <tr><td>محرك الفحص (9)</td><td>9</td><td>—</td><td>—</td></tr>
+            <tr><td>إدارة النتائج (12)</td><td>12</td><td>—</td><td>—</td></tr>
+            <tr><td>محرك التحليل (11)</td><td>11</td><td>—</td><td>—</td></tr>
+            <tr><td>التقارير ولوحة التحكم (13)</td><td>13</td><td>—</td><td>—</td></tr>
+            <tr><td>الأمان والموثوقية (11)</td><td>7</td><td>Sandbox / حدود موارد</td><td>بنية إنتاج (Redis/Postgres)</td></tr>
+          </tbody>
+        </table>
+        <p>الإجمالي التقريبي: <strong>~79 مكتمل</strong>، <strong>~8 جزئي</strong>، والباقي ضمن خطة الترم الثاني — أي تغطية تتعدّى <strong>85%</strong> من المتطلبات في النموذج الأولي.</p>
+      </div>
+    </div>
+
+    <div class="member-block break-allow">
+      <div class="member-head">
+        <div class="m-title">ح. المراجع (References — IEEE Style)</div>
+        <div class="m-meta">GP-1 Sec 8</div>
+      </div>
+      <div class="member-body">
+        <ul>
+          <li>[1] OWASP Foundation, "OWASP Top 10:2021," 2021.</li>
+          <li>[2] OWASP Foundation, "Application Security Verification Standard (ASVS) v4.0," 2019.</li>
+          <li>[3] MITRE, "Common Weakness Enumeration (CWE) List," 2024.</li>
+          <li>[4] FIRST.org, "Common Vulnerability Scoring System (CVSS) v3.1 Specification," 2019.</li>
+          <li>[5] OASIS, "Static Analysis Results Interchange Format (SARIF) v2.1.0," 2020.</li>
+          <li>[6] NIST, "SP 800-53 Rev.5: Security and Privacy Controls," 2020.</li>
+          <li>[7] B. Chess and G. McGraw, "Static Analysis for Security," <em>IEEE Security &amp; Privacy</em>, vol. 2, no. 6, 2004.</li>
+          <li>[8] B. Arkin, S. Stender, and G. McGraw, "Software Penetration Testing," <em>IEEE Security &amp; Privacy</em>, vol. 3, no. 1, 2005.</li>
+          <li>[9] OWASP, "OWASP Zed Attack Proxy (ZAP) Documentation," 2024.</li>
+          <li>[10] Google OSV &amp; NVD Vulnerability Databases, 2024.</li>
+        </ul>
+        <div class="handoff-pill">💡 ضيفوا أي أبحاث/مصادر استخدمتوها فعلًا بنفس الصيغة.</div>
       </div>
     </div>
 
