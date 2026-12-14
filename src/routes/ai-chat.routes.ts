@@ -222,7 +222,7 @@ You can ask me anything: "How to upload code?", "What are the steps?", "Staging 
 
 * **الخطوة 2: الهدف والبيئة (Target & Environment):**
   * **Development:** لرفع وفحص ملفات الكود البرمجي محلياً (SAST).
-  * **Staging:** لفحص موقع تجريبي نشط بأقصى عمق وسرعة (25-50 طلب/ثانية).
+  * **Staging:** لفحص موقع تجريبي نشط بأقصى عمق وسرعة (25 طلب/ثانية).
   * **Production:** لفحص موقع حي حقيقي آمن وغير تدميري (5 طلبات/ثانية لحماية السيرفر).
 
 * **الخطوة 3: التفويض والنطاق (Authorization & Scope):**
@@ -247,8 +247,8 @@ You can ask me anything: "How to upload code?", "What are the steps?", "Staging 
 * **Step 1: Assessment Type:** Choose **Scan Only** (pure auditing) or **Scan, Fix & Retest** (fix suggestions, then a rescan to check them).
 * **Step 2: Target & Environment:**
   * **Development:** Upload project ZIP/folder for SAST code audits.
-  * **Staging:** Deep active testing on pre-production URLs (25-50 req/s).
-  * **Production:** Safe, non-destructive audit (5 req/s) with safe headers and billing exclusions.
+  * **Staging:** Deep active testing on pre-production URLs (25 req/s).
+  * **Production:** Safe, non-destructive audit (10 req/s) with safe headers and billing exclusions.
 * **Step 3: Authorization & Scope:** Clear legal consent, confirm domain ownership, and set Included vs. Excluded boundaries.
 * **Step 4: Live Telemetry:** Real-time multi-engine progress with live AST & code inspection streams.
 * **Step 5: Findings Dashboard:** Comprehensive triage grid organized by severity (Critical, High, Medium, Low).
@@ -306,7 +306,7 @@ You can ask me anything: "How to upload code?", "What are the steps?", "Staging 
 | :--- | :--- | :--- |
 | **Audit Posture** | **Strict Non-Destructive DAST** (Read-Only) | **Aggressive Active DAST** (Full Exploitation) |
 | **Payload Behavior** | Zero mutating queries (\`NO DROP\`, \`NO DELETE\`) | Time-based SQLi (\`pg_sleep\`), RCE fuzzing, deep state mutations |
-| **Rate Limiting** | **5 req/s** to protect SLA & prevent WAF lockouts | **25 - 50 req/s** for rapid turnaround |
+| **Rate Limiting** | **10 req/s** to protect SLA & prevent WAF lockouts | **25 req/s** for rapid turnaround |
 | **Safe Header** | Injects \`X-Sential-Security-Scan\` for SOC teams | Standard testing headers |
 | **Safety Exclusions** | Auto-excludes \`/checkout\`, \`/pay\`, \`/delete\`, \`/logout\` | Fuzzes all test forms and mutating endpoints |`;
     }
@@ -536,8 +536,8 @@ On the Security findings page, click **Retest (Rescan)** at the top:
    * في **الخطوة 3**: يجب تحديد خانة الإقرار القانوني وكتابة اسم الدومين أو \`CONFIRM\` في حقل التأكيد لفك القفل.
    * بمجرد انتهاء الفحص ووصول العداد إلى 100%، **تنفتح جميع الخطوات التالية فوراً دفعة واحدة** (الداشبورد، التفاصيل، والتقرير).
 2. **إذا كان الفحص يبدو بطيئاً:**
-   * في بيئة **Production**: الفاحص مقيد بأمان بـ 5 طلبات/ثانية لحماية السيرفر من الحظر والـ DoS.
-   * إذا أردت أقصى سرعة (25-50 طلب/ثانية)، اختر بيئة **Staging** أثناء إعداد الفحص.
+   * في بيئة **Production**: الفاحص مقيد بأمان بـ 10 طلبات/ثانية لحماية السيرفر من الحظر والـ DoS.
+   * إذا أردت أقصى سرعة (25 طلب/ثانية)، اختر بيئة **Staging** أثناء إعداد الفحص.
 3. **إذا واجهت خطأ في الاتصال بالهدف:**
    * تأكد أن الرابط يعمل ويبدأ بـ \`https://\` أو \`http://\`، وأن السيرفر متاح علناً للإنترنت.`;
     } else {
@@ -547,7 +547,7 @@ On the Security findings page, click **Retest (Rescan)** at the top:
    * Sequential progression is enforced. In Step 3, you must check the legal consent checkbox and confirm the domain name.
    * As soon as the scan completes (100%), all subsequent views (Dashboard, Details, Reports) unlock simultaneously.
 2. **Scan is Slow:**
-   * Production mode is strictly throttled to 5 req/s to prevent denial-of-service and WAF bans. For maximum speed (25-50 req/s), choose **Staging** mode.
+   * Production mode is strictly throttled to 10 req/s to prevent denial-of-service and WAF bans. For maximum speed (25 req/s), choose **Staging** mode.
 3. **Target Connectivity Errors:**
    * Ensure your URL has a valid protocol (\`https://\`) and is publicly reachable.`;
     }

@@ -246,7 +246,7 @@ function generatePrintableHtmlReport(data: GeneratedReportData): string {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>SentinelAI Security Assessment Report #${data.scanId}</title>
+  <title>Sential AI Security Assessment Report #${data.scanId}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; color: #0f172a; margin: 0; padding: 32px; background: #f8fafc; }
     .container { max-width: 960px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 40px; }
@@ -274,7 +274,7 @@ function generatePrintableHtmlReport(data: GeneratedReportData): string {
   <div class="container">
     <div class="header">
       <div>
-        <h1 class="title">SentinelAI Security Assessment</h1>
+        <h1 class="title">Sential AI Security Assessment</h1>
         <p style="color:#64748b; margin:6px 0 0 0; font-size:14px;">Target: <b>${esc(data.targetUrl)}</b> [${esc(data.environment)}] · Generated: ${esc(data.generatedAt)}</p>
       </div>
       <span class="badge ${data.scanStatus === 'COMPLETED' ? 'badge-low' : 'badge-high'}">${data.scanStatus}</span>

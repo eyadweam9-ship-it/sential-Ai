@@ -43,7 +43,15 @@ if ! /usr/local/bin/wpscan --version >/dev/null 2>&1; then
   gem install wpscan --no-document
 fi
 
+# OSV-Scanner: Google's official Linux build, exposed as /usr/local/bin/osv-scanner
+if ! /usr/local/bin/osv-scanner --version >/dev/null 2>&1; then
+  curl -fsSL --retry 3 -o /usr/local/bin/osv-scanner \
+    https://github.com/google/osv-scanner/releases/latest/download/osv-scanner_linux_amd64
+  chmod +x /usr/local/bin/osv-scanner
+fi
+
 semgrep --version
 codeql --version | head -n 1
+/usr/local/bin/osv-scanner --version | head -n 1
 /usr/local/bin/wpscan --version | grep -i 'current version'
 echo "Sential AI WSL tools ready."

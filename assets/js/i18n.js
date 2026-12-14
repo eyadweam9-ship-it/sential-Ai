@@ -218,7 +218,7 @@
         "ANALYSIS COMPLETE": "اكتمل التحليل",
         "Full Pipeline": "المنظومة الكاملة",
         "Supply Chain (Trivy, OSV & npm audit)": "سلسلة التوريد (Trivy, OSV & npm)",
-        "SentinelAI Correlation Engine": "محرك الترابط وتحليل التهديدات",
+        "Sential AI Correlation Engine": "محرك الترابط وتحليل التهديدات",
         "Cross-tool deduplication, evidence validation & AI triage": "منع التكرار، التحقق من الأدلة، وفرز الذكاء الاصطناعي",
 
         // Step 5: Findings Dashboard

@@ -1496,7 +1496,7 @@ const App = {
                         <span class="env-badge staging">DAST · Deep Active Testing</span>
                     </div>
                     <h3>Staging</h3>
-                    <p>Pre-production sandbox. Deep active DAST (25-50 req/s), time-based SQLi payloads, RCE fuzzing, and form manipulation without production risk.</p>
+                    <p>Pre-production sandbox. Deep active DAST (25 req/s), time-based SQLi payloads, RCE fuzzing, and form manipulation without production risk.</p>
                 </div>
 
                 <!-- 3. Production (URL + Strict Safeguards) -->
@@ -1506,7 +1506,7 @@ const App = {
                         <span class="env-badge prod">Safe DAST · Strict Safeguards</span>
                     </div>
                     <h3>Production</h3>
-                    <p>Live business environment. Strictly non-destructive read-only probes (5 req/s), Safe Header identification (X-Sential-Security-Scan), and automatic safety exclusions (/checkout, /pay, /delete).</p>
+                    <p>Live business environment. Strictly non-destructive read-only probes (10 req/s), Safe Header identification (X-Sential-Security-Scan), and automatic safety exclusions (/checkout, /pay, /delete).</p>
                 </div>
             </div>
 
@@ -4362,7 +4362,7 @@ const App = {
                             <div class="stage" id="prog-stage-AI">
                                 <span class="stage-marker" id="prog-marker-AI">${isCompleted ? Icons.get('check', 'size-4 text-emerald-600') : '6'}</span>
                                 <div>
-                                    <b>SentinelAI Correlation Engine</b>
+                                    <b>Sential AI Correlation Engine</b>
                                     <p id="prog-desc-AI">Cross-tool deduplication, evidence validation &amp; AI triage</p>
                                 </div>
                                 <span class="status ${isCompleted ? 'status-safe' : ''}" id="prog-badge-AI" style="${isCompleted ? '' : 'color:#64748b;'}">${isCompleted ? 'Completed' : 'Queued'}</span>
@@ -6484,12 +6484,14 @@ server {
     renderReport() {
         const user = this.getCurrentUser();
         const clientOrg = user.organization || (user.name ? `${user.name} Workspace` : 'Client Account');
-        const isDev = this.scanState.environment === 'development';
-        const targetUrl = this.scanState.url || '';
-        const targetName = this.currentTargetLabel();
         const scanId = this.scanState.currentScanId || 'N/A';
-        const env = (this.scanState.environment || 'staging').toUpperCase();
-        const mode = (this.scanState.scanType || 'scan_only') === 'scan_only' ? 'Scan Only' : 'Full Lifecycle';
+        const meta = (this.scanState.reportMeta && String(this.scanState.reportMeta.scanId) === String(scanId)) ? this.scanState.reportMeta : null;
+        const envKey = (meta && meta.environment) || this.scanState.environment || 'staging';
+        const isDev = envKey === 'development';
+        const targetUrl = this.scanState.url || '';
+        const targetName = (meta && meta.target) || this.currentTargetLabel();
+        const env = envKey.toUpperCase();
+        const mode = ((meta && meta.scanMode) || this.scanState.scanType || 'scan_only') === 'scan_only' ? 'Scan Only' : 'Full Lifecycle';
 
         const findings = (this.findingsData && Array.isArray(this.findingsData))
             ? this.findingsData
@@ -6569,7 +6571,7 @@ server {
                     </div>
 
                     <p class="report-lead">
-                        SentinelAI completed an automated multi-tool security assessment of <b>${escapeHtml(targetName)}</b>. 
+                        Sential AI completed an automated multi-tool security assessment of <b>${escapeHtml(targetName)}</b>. 
                         The assessment cataloged <b>${totalCount} findings</b> (${critCount} Critical, ${highCount} High, ${medCount} Medium, ${lowCount} Low). 
                         ${critCount > 0 ? 'Critical vulnerabilities were identified that require immediate remediation to prevent unauthorized data access or compromise.' : (totalCount === 0 ? 'No security defects were detected across all automated scan profiles.' : 'All identified findings have been cataloged with verified evidence and risk analyses below.')}
                     </p>
@@ -6583,7 +6585,7 @@ server {
                     </div>
 
                     <p class="report-lead" style="margin-bottom:1.25rem;">
-                        SentinelAI inspected the target across multiple complementary security engines to ensure defense-in-depth coverage:
+                        Sential AI inspected the target across multiple complementary security engines to ensure defense-in-depth coverage:
                     </p>
 
                     <div class="report-tools-grid">
@@ -6859,6 +6861,17 @@ server {
         if (scanId) {
             try {
                 const res = await API.getScanReport(scanId);
+                const rs = res && res.report && res.report.scan;
+                if (rs && String(this.scanState.reportMeta && this.scanState.reportMeta.scanId) !== String(scanId)) {
+                    // The report describes THIS scan, not whatever the wizard last held.
+                    this.scanState.reportMeta = {
+                        scanId,
+                        target: this.displayTarget(rs.target && rs.target.url) || '',
+                        environment: String(rs.environment || (rs.target && rs.target.environment) || '').toLowerCase(),
+                        scanMode: rs.scanMode || 'scan_only',
+                    };
+                    this.render();
+                }
                 if (res && res.report && res.report.scan) {
                     const scan = res.report.scan;
                     // Re-render once when this scan's task list first arrives (render() calls this

@@ -43,6 +43,12 @@ export class SemgrepAdapter implements SecurityToolAdapter {
         { timeoutMs, env: { SEMGREP_SEND_METRICS: 'off', HOME: dir, PYTHONUTF8: '1' } });
       // The binary exists, so a start error means the OS blocked it (Smart App Control / antivirus).
       if (run.startError) { blockedReason = lastLines(run.startError) || run.startError; run = null; }
+      // The Python launcher can start and then have its own engine blocked (WinError 4551 /
+      // "Application Control policy"): that is the same block, one process later.
+      else if (!fs.existsSync(outPath) && /WinError 4551|Application Control policy/i.test(`${run.stderr || ''}${run.stdout || ''}`)) {
+        blockedReason = 'Windows Application Control blocked the Semgrep engine (WinError 4551)';
+        run = null;
+      }
     }
 
     // Native Semgrep missing or blocked by Windows: run the Linux build inside WSL instead.

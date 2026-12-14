@@ -278,7 +278,7 @@ findingsRouter.get('/export-csv', async (req: AuthenticatedRequest, res: Respons
     });
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="SentinelAI_Findings_${Date.now()}.csv"`);
+    res.setHeader('Content-Disposition', `attachment; filename="Sential-AI_Findings_${Date.now()}.csv"`);
     res.send(csv);
   } catch (error) {
     console.error('Export CSV error:', error);

@@ -891,7 +891,7 @@ export function generatePrintableAuthorizationTemplateHtml(targetUrl: string = '
   </div>
 
   <div class="purpose-box">
-    <b>Purpose.</b> This document records the system owner's express permission for SentinelAI and the named authorized operator to perform only the security assessment activities selected and described below. Complete all applicable fields before signing. Attach additional pages if needed.
+    <b>Purpose.</b> This document records the system owner's express permission for Sential AI and the named authorized operator to perform only the security assessment activities selected and described below. Complete all applicable fields before signing. Attach additional pages if needed.
   </div>
 
   <div class="section-title">1. OWNER / AUTHORIZING ORGANIZATION</div>
@@ -933,7 +933,7 @@ export function generatePrintableAuthorizationTemplateHtml(targetUrl: string = '
       <td><span class="fill-line"></span></td>
     </tr>
     <tr>
-      <th>SentinelAI account email / user ID</th>
+      <th>Sential AI account email / user ID</th>
       <td><span class="fill-line"></span></td>
     </tr>
   </table>
@@ -1018,7 +1018,7 @@ export function generatePrintableAuthorizationTemplateHtml(targetUrl: string = '
     By signing below, the undersigned represents and confirms that:<br>
     ■ I am the owner of the listed systems or am duly authorized to grant this permission on behalf of the owner.<br>
     ■ I authorize only the targets, activities, environments, dates, and limits specified in this document.<br>
-    ■ I understand that SentinelAI must not test excluded assets or exceed the approved scope, rate, or assessment window.<br>
+    ■ I understand that Sential AI must not test excluded assets or exceed the approved scope, rate, or assessment window.<br>
     ■ I will provide timely notice of any scope change, withdrawal of permission, or incident requiring testing to stop.<br>
     ■ I understand that this document does not grant permission over third-party services or assets.
   </div>
@@ -1048,7 +1048,7 @@ export function generatePrintableAuthorizationTemplateHtml(targetUrl: string = '
   </table>
 
   <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:0.75rem 1rem; margin-top:1.5rem;">
-    <div style="font-size:8.5pt; font-weight:800; color:#0369a1; text-transform:uppercase; margin-bottom:0.5rem;">Administrative use only — SentinelAI review</div>
+    <div style="font-size:8.5pt; font-weight:800; color:#0369a1; text-transform:uppercase; margin-bottom:0.5rem;">Administrative use only — Sential AI review</div>
     <table class="form-table" style="margin:0;">
       <tr>
         <th>Request ID</th>

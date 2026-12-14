@@ -68,9 +68,14 @@ export async function correlateFindings(scanId: number): Promise<CorrelationResu
 }
 
 async function addRelated(finding: { id: number; relatedFindingsJson: string | null }, rel: { id: number; tool: string; title: string }): Promise<void> {
-  let list: Array<{ id?: number; tool?: string; title: string }> = [];
-  try { list = finding.relatedFindingsJson ? JSON.parse(finding.relatedFindingsJson) : []; } catch { list = []; }
-  if (list.some((r) => r.id === rel.id)) return;
+  type Rel = { id?: number; tool?: string; title: string };
+  // De-duplication stores an object ({ rootCauseGroup, occurrences, related: [...] }); older rows hold a bare array.
+  let parsed: unknown = null;
+  try { parsed = finding.relatedFindingsJson ? JSON.parse(finding.relatedFindingsJson) : null; } catch { parsed = null; }
+  const container: Record<string, unknown> | null = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  const list: Rel[] = Array.isArray(parsed) ? (parsed as Rel[]) : container && Array.isArray(container.related) ? (container.related as Rel[]) : [];
+  if (list.some((r) => r && r.id === rel.id)) return;
   list.push(rel);
-  await prisma.finding.update({ where: { id: finding.id }, data: { relatedFindingsJson: JSON.stringify(list) } }).catch(() => null);
+  const value = container ? { ...container, related: list } : list;
+  await prisma.finding.update({ where: { id: finding.id }, data: { relatedFindingsJson: JSON.stringify(value) } }).catch(() => null);
 }

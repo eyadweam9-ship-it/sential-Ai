@@ -272,7 +272,7 @@ export function generateTechnicalReport(data: GeneratedReportData, lang: 'ar' | 
 
           ${(() => {
             let related: Array<{ tool?: string; title?: string }> = [];
-            try { related = f.relatedFindingsJson ? JSON.parse(f.relatedFindingsJson) : []; } catch {}
+            try { const parsed = f.relatedFindingsJson ? JSON.parse(f.relatedFindingsJson) : []; related = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.related) ? parsed.related : []); } catch {}
             if (!related.length) return '';
             const items = related.map(r => `<li style="margin:2px 0;">${escapeCode(r.tool || '')} — ${escapeCode(r.title || '')}</li>`).join('');
             return `<div style="margin-top:10px; padding:10px 12px; background:#eff6ff; border-${isAr ? 'right' : 'left'}:3px solid #2563eb; border-radius:6px; font-size:12px; color:#1e3a8a;">

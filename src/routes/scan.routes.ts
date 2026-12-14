@@ -747,7 +747,7 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
       }
 
       // Perform URL format, DNS resolution, TLS inspection, and SSRF check
-      validationResult = await validateTargetUrl(targetLocation);
+      validationResult = await validateTargetUrl(targetLocation, normalizedEnv);
       if (!validationResult.valid) {
         res.status(400).json({
           success: false,
@@ -1793,7 +1793,7 @@ scanRouter.get('/findings/export-csv', async (req: Request, res: Response): Prom
     });
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="SentinelAI_Findings_${Date.now()}.csv"`);
+    res.setHeader('Content-Disposition', `attachment; filename="Sential-AI_Findings_${Date.now()}.csv"`);
     res.send(csv);
   } catch (error) {
     console.error('Export CSV error:', error);

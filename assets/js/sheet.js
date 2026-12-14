@@ -32,7 +32,7 @@ const GoogleSheetView = {
                 <div class="sheet-topbar">
                     <div class="sheet-title-wrap">
                         ${Icons.get('sheet', 'sheet-icon')}
-                        <h3 class="sheet-title">SentinelAI_Findings_Master_Sheet.xlsx</h3>
+                        <h3 class="sheet-title">Sential-AI_Findings_Master_Sheet.xlsx</h3>
                         <span class="sheet-badge">LIVE SYNCED</span>
                     </div>
 
@@ -217,7 +217,7 @@ const GoogleSheetView = {
         const exportUrl = `/api/findings/export-csv?token=${encodeURIComponent(token || '')}${scanId ? `&scan_id=${encodeURIComponent(scanId)}` : ''}`;
         const a = document.createElement('a');
         a.href = exportUrl;
-        a.download = `SentinelAI_Findings_${Date.now()}.csv`;
+        a.download = `Sential-AI_Findings_${Date.now()}.csv`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);

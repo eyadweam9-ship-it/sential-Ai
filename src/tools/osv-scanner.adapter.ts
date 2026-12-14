@@ -2,7 +2,40 @@ import fs from 'fs';
 import path from 'path';
 import { SecurityToolAdapter, ToolInput, ToolExecutionResult, RawToolFinding, SeverityLevel } from './security-tool.interface';
 import { ToolLocator } from '../scanner/tool-locator';
-import { runProcess, lastLines } from '../scanner/process-runner';
+import { runProcess, lastLines, ProcessResult } from '../scanner/process-runner';
+import { runInWsl, wslHasTool, toWslPath, fromWslPath, WSL_DISTRO } from '../scanner/wsl';
+
+/** The Linux build inside WSL (absolute, so WSL never picks up a Windows copy through /mnt/c). */
+const WSL_OSV = '/usr/local/bin/osv-scanner';
+
+const LOCKFILE_NAMES = new Set([
+  'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'requirements.txt', 'poetry.lock',
+  'Pipfile.lock', 'uv.lock', 'go.mod', 'Cargo.lock', 'composer.lock', 'Gemfile.lock', 'pom.xml', 'gradle.lockfile',
+  'packages.lock.json', 'pubspec.lock', 'mix.lock',
+]);
+
+/**
+ * Lockfiles under root (skipping vendored and VCS folders). Under WSL1 osv-scanner cannot walk a
+ * Windows drive (its directory walk sees nothing), but it reads files it is given with -L.
+ */
+function findLockfiles(root: string, limit = 50): string[] {
+  const out: string[] = [];
+  const walk = (dir: string, depth: number) => {
+    if (depth > 8 || out.length >= limit) return;
+    let entries: fs.Dirent[] = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (out.length >= limit) return;
+      if (e.isDirectory()) {
+        if (!['node_modules', '.git', 'vendor', '.venv', 'venv', 'target', 'dist', 'build'].includes(e.name)) walk(path.join(dir, e.name), depth + 1);
+      } else if (LOCKFILE_NAMES.has(e.name)) {
+        out.push(path.join(dir, e.name));
+      }
+    }
+  };
+  walk(root, 0);
+  return out;
+}
 import { resultsDir, notInstalled, skipped, ok, failed, hasSource } from '../scanner/adapter-helpers';
 
 /**
@@ -15,19 +48,36 @@ export class OsvScannerAdapter implements SecurityToolAdapter {
   readonly supportedTargetTypes: Array<'URL' | 'FILE_ZIP' | 'HYBRID'> = ['FILE_ZIP', 'HYBRID'];
 
   async isAvailable(): Promise<boolean> {
-    return ToolLocator.osvScanner() !== null;
+    return ToolLocator.osvScanner() !== null || (await wslHasTool(WSL_OSV));
   }
 
   async run(input: ToolInput): Promise<ToolExecutionResult> {
     const started = Date.now();
-    const bin = ToolLocator.osvScanner();
-    if (!bin) return notInstalled(this.name, this.version, started, 'Run scripts/install-tools.ps1 to enable it.');
     if (!hasSource(input.sourcePath)) return skipped(this.name, this.version, started, 'No source code was provided for dependency scanning.');
 
     const dir = resultsDir('osv-scanner');
     const outPath = path.join(dir, `scan-${input.scanId}.json`);
-    const run = await runProcess(bin, ['scan', 'source', '--recursive', '--format', 'json', '--output', outPath, input.sourcePath], { timeoutMs: input.timeoutMs ?? 180_000 });
-    if (run.startError) return notInstalled(this.name, this.version, started, 'Run scripts/install-tools.ps1 to enable it.', run.startError);
+    try { fs.rmSync(outPath, { force: true }); } catch { /* stale result from an earlier run */ }
+    const timeoutMs = input.timeoutMs ?? 180_000;
+
+    // Native Windows binary first; if it is missing or the OS refuses to start it (Smart App
+    // Control reports spawn UNKNOWN), run Google's Linux build inside WSL instead.
+    const bin = ToolLocator.osvScanner();
+    let run: ProcessResult | null = null;
+    let startError = '';
+    if (bin) {
+      run = await runProcess(bin, ['scan', 'source', '--recursive', '--format', 'json', '--output', outPath, input.sourcePath], { timeoutMs });
+      if (run.startError) { startError = run.startError; run = null; }
+    }
+    if (!run && (await wslHasTool(WSL_OSV))) {
+      const lockfiles = findLockfiles(input.sourcePath);
+      if (lockfiles.length === 0) return skipped(this.name, this.version, started, 'No dependency manifests (package-lock.json, requirements.txt, etc.) were found to scan.');
+      const lockArgs = lockfiles.flatMap((f) => ['-L', toWslPath(f)]);
+      run = await runInWsl(WSL_OSV, ['scan', 'source', ...lockArgs, '--format', 'json', '--output-file', toWslPath(outPath)], {}, { timeoutMs });
+      if (run.startError) { startError = `WSL: ${run.startError}`; run = null; }
+      else console.log(`[OSV_SCANNER] Windows binary unavailable or blocked; ran inside WSL (${WSL_DISTRO}).`);
+    }
+    if (!run) return notInstalled(this.name, this.version, started, 'Run scripts/install-tools.ps1, or install it inside WSL (scripts/setup-wsl-tools.sh).', startError || undefined);
 
     const findings = this.parse(outPath, input.sourcePath);
     if (run.timedOut) return failed(this.name, this.version, started, findings, 'Timed out.', 124, outPath);
@@ -51,7 +101,9 @@ export class OsvScannerAdapter implements SecurityToolAdapter {
     const findings: RawToolFinding[] = [];
     const seen = new Set<string>();
     for (const res of doc?.results || []) {
-      const source = path.relative(root, res.source?.path || '').replace(/\\/g, '/') || res.source?.path;
+      // Paths come back as /mnt/<drive>/... when the scanner ran inside WSL.
+      const rawSource = fromWslPath(res.source?.path || '');
+      const source = path.relative(root, rawSource).replace(/\\/g, '/') || rawSource;
       for (const pkg of res.packages || []) {
         const name = pkg.package?.name;
         const ver = pkg.package?.version;

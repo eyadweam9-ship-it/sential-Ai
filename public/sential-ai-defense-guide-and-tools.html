@@ -275,8 +275,8 @@
       <h3><span>Step 2: تحديد الهدف والبيئة (Target &amp; Environment)</span><span class="badge badge-purple">تحديد البروفايل (3 بيئات)</span></h3>
       <ul>
         <li><strong>1. <code>Development</code> (وضع التطوير — <code>PURE_SAST</code>):</strong> رفع كود مصدري (ZIP / Folder حتى 1GB). يعمل محلياً في Sandbox ويلغي تماماً أدوات الـ DAST لأن السيرفر غير مشغل.</li>
-        <li><strong>2. <code>Staging</code> (البيئة التجريبية — <code>DAST</code>):</strong> لروابط ما قبل النشر. سرعة طلبات عالية (25–50 req/s) وفحص نشط عميق (Time-based SQLi, RCE, Form Fuzzing).</li>
-        <li><strong>3. <code>Production</code> (بيئة الإنتاج — <code>Safe DAST</code>):</strong> لموقع حي عليه مستخدمين. سرعة محدودة (5–10 req/s)، اختبارات غير تدميرية فقط، واستثناء مسارات حساسة تلقائياً (<code>/checkout</code>, <code>/pay</code>, <code>/delete</code>) مع إرسال هيدر تعريف <code>X-Sential-Security-Scan</code>.</li>
+        <li><strong>2. <code>Staging</code> (البيئة التجريبية — <code>DAST</code>):</strong> لروابط ما قبل النشر. سرعة طلبات عالية (25 req/s) وفحص نشط عميق (Time-based SQLi, RCE, Form Fuzzing).</li>
+        <li><strong>3. <code>Production</code> (بيئة الإنتاج — <code>Safe DAST</code>):</strong> لموقع حي عليه مستخدمين. سرعة محدودة (10 req/s)، اختبارات غير تدميرية فقط، واستثناء مسارات حساسة تلقائياً (<code>/checkout</code>, <code>/pay</code>, <code>/delete</code>) مع إرسال هيدر تعريف <code>X-Sential-Security-Scan</code>.</li>
         <li><strong>الفحص الهجين (<code>HYBRID</code>):</strong> لو أرفقت ZIP أو رابط Git مع Staging أو Production، بيتحول الفحص أوتوماتيك إلى Hybrid يدمج DAST + SAST معاً.</li>
         <li><strong>زر التحقق <code>Verify</code>:</strong> ينادي <code>/api/scans/validate-url</code> لفحص DNS، شهادة TLS، ومنع فحص الـ Private IPs (علامة <strong>SSRF Safe</strong>).</li>
       </ul>

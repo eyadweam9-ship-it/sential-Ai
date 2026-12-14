@@ -51,7 +51,10 @@ export class TrivyAdapter implements SecurityToolAdapter {
     const findings: RawToolFinding[] = [];
     const seen = new Set<string>();
     for (const res of doc?.Results || []) {
-      const target = path.relative(root, res.Target || '').replace(/\\/g, '/') || res.Target;
+      // Trivy reports targets relative to the scanned folder already ("Dockerfile"); only absolute paths
+      // need trimming. Resolving a relative one against the server's cwd produced "../../../Dockerfile".
+      const rawTarget = String(res.Target || '');
+      const target = (path.isAbsolute(rawTarget) ? path.relative(root, rawTarget) : rawTarget).replace(/\\/g, '/') || rawTarget;
       for (const v of res.Vulnerabilities || []) {
         const key = `${v.VulnerabilityID}:${v.PkgName}:${v.InstalledVersion}`;
         if (seen.has(key)) continue;
