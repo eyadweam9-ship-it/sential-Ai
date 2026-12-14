@@ -95,7 +95,7 @@ export function createFindingFingerprint(finding: FindingFingerprintInput): stri
  * Ensures we DO NOT merge two separate vulnerabilities simply because they share a CWE,
  * while preventing duplicate rule firings for IDOR, Command Injection, and Path Traversal.
  */
-function getRootCauseGroupKey(finding: {
+export function getRootCauseGroupKey(finding: {
   toolName: string;
   category?: string | null;
   cwe?: string | null;
@@ -213,13 +213,19 @@ function getRootCauseGroupKey(finding: {
     return `ROOT_MASS_ASSIGNMENT:${normPath}`;
   }
 
-  // 14. Infrastructure & Container Misconfigurations
+  // 14. Code Injection: eval / new Function (CWE-94, and its child CWE-95 "eval injection").
+  // Semgrep tags eval as CWE-95 and CodeQL as CWE-94: the same sink reported by both is ONE finding.
+  if (cwe === 'CWE-94' || cwe === 'CWE-95' || title.includes('code injection') || title.includes('eval injection')) {
+    return `ROOT_CODE_INJECTION:${normPath}`;
+  }
+
+  // 15. Infrastructure & Container Misconfigurations
   if (category.includes('IAC') || category.includes('MISCONFIG')) {
     const ruleKey = (finding.sourceRuleId || title).toLowerCase();
     return `ROOT_IAC:${ruleKey}:${normPath}`;
   }
 
-  // 15. General rule: the same detection rule firing several times in the same file is ONE
+  // 16. General rule: the same detection rule firing several times in the same file is ONE
   // finding with several occurrences (e.g. one XPath sink matched on lines 323/325/328/329),
   // not four separate findings. Different rules or different files stay separate.
   if (finding.sourceRuleId) {
@@ -505,6 +511,13 @@ export async function deduplicateScanFindings(scanId: number): Promise<Deduplica
  * Correlates DAST endpoints with SAST code sinks, verifies data-flow propagation,
  * and elevates confidence to 'CONFIRMED' for verified multi-tool or taint-tracked findings.
  */
+const DAST_TOOLS = new Set(['OWASP_ZAP', 'NUCLEI']);
+const SAST_TOOLS = new Set(['SEMGREP', 'CODEQL']);
+
+function hasTool(toolName: string, tools: Set<string>): boolean {
+  return toolName.split('&').some((t) => tools.has(t.trim()));
+}
+
 export async function correlateAndValidateFindings(scanId: number): Promise<number> {
   const findings = await prisma.finding.findMany({
     where: { scanId },
@@ -514,16 +527,19 @@ export async function correlateAndValidateFindings(scanId: number): Promise<numb
   let correlatedCount = 0;
 
   for (const f of findings) {
-    const isCodeQLTaint = f.toolName === 'CODEQL' || (f.sourceRuleId && f.sourceRuleId.startsWith('codeql.'));
-    const isDAST = f.toolName === 'OWASP_ZAP' || f.toolName === 'NUCLEI';
-    const isSAST = f.toolName === 'SEMGREP' || f.toolName === 'CODEQL';
+    // A CodeQL result is static analysis: its data-flow trace (kept in the evidence) shows a path in
+    // the code, not that the running app is exploitable. Like Semgrep, it is only raised to CONFIRMED
+    // when a live (DAST) finding of the same weakness corroborates it below.
+    // toolName may be a merged list such as "SEMGREP & CODEQL".
+    const isDAST = hasTool(f.toolName, DAST_TOOLS);
+    const isSAST = hasTool(f.toolName, SAST_TOOLS);
 
-    // Check for matching complementary findings in the same scan
+    // Check for matching complementary findings in the same scan: code side <-> live side.
     const correlatedPeer = findings.find(other => {
       if (other.id === f.id) return false;
       const sameCwe = f.cwe && other.cwe && f.cwe === other.cwe;
       const sameCategory = f.category && other.category && f.category === other.category;
-      return (sameCwe || sameCategory) && ((isDAST && other.toolName === 'CODEQL') || (isSAST && (other.toolName === 'OWASP_ZAP' || other.toolName === 'NUCLEI')));
+      return (sameCwe || sameCategory) && ((isDAST && hasTool(other.toolName, SAST_TOOLS)) || (isSAST && hasTool(other.toolName, DAST_TOOLS)));
     });
 
     let elevatedConfidence = f.confidence;
@@ -531,12 +547,7 @@ export async function correlateAndValidateFindings(scanId: number): Promise<numb
     let attackPathNote = '';
     let updatedRelatedJson = f.relatedFindingsJson;
 
-    if (isCodeQLTaint) {
-      elevatedConfidence = 'CONFIRMED';
-      elevatedVerification = 'VERIFIED';
-      attackPathNote = `\n\n[Attack Path Traced]: Source Input -> Propagated Variable -> Dangerous Sink (Verified Unsanitized)`;
-      correlatedCount++;
-    } else if (correlatedPeer) {
+    if (correlatedPeer) {
       elevatedConfidence = 'CONFIRMED';
       elevatedVerification = 'VERIFIED';
       attackPathNote = `\n\n[Cross-Engine Correlation]: Confirmed by both ${f.toolName} and ${correlatedPeer.toolName}. Active attack surface maps directly to internal implementation.`;

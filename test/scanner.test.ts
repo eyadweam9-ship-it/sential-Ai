@@ -8,6 +8,7 @@ import { NotFoundBaseline, parseForms, parseLinks, parseScriptPaths, parseOpenAp
 import { reconTarget } from '../src/scanner/recon';
 import { referencesAnObject } from '../src/scanner/idor-auditor';
 import { normalizeCwe } from '../src/services/correlation.service';
+import { getRootCauseGroupKey } from '../src/services/findings-deduplication.service';
 import { parseOpenApi } from '../src/scanner/site-map';
 import { fingerprint } from '../src/scanner/tech-fingerprint';
 import { SqliAuditorService, detectSqlError } from '../src/services/sqli-auditor.service';
@@ -244,4 +245,15 @@ test('login form parser: falls back to the first text field when no obvious user
   assert.equal(form!.userField, 'acctid');
   assert.equal(form!.passField, 'secret');
   assert.equal(form!.action, 'https://site.test/signin'); // empty action posts to current URL
+});
+
+test('dedup groups the same eval sink from Semgrep (CWE-95) and CodeQL (CWE-94) as one root cause', () => {
+  const at = (line: number) => [{ filePath: 'src/app.js', lineStart: line, rawSnippet: 'eval(req.query.code)' }];
+  const semgrep = getRootCauseGroupKey({ toolName: 'SEMGREP', cwe: 'CWE-95', title: 'eval()/new Function() runs a string as code', sourceRuleId: 'semgrep:sential-eval-of-variable', evidences: at(5) });
+  const codeql = getRootCauseGroupKey({ toolName: 'CODEQL', cwe: 'CWE-94', title: 'Code injection', sourceRuleId: 'codeql:js/code-injection', evidences: at(5) });
+  assert.ok(semgrep);
+  assert.equal(semgrep, codeql);
+  // A different weakness on the same line stays separate.
+  const rateLimit = getRootCauseGroupKey({ toolName: 'CODEQL', cwe: 'CWE-770', title: 'Missing rate limiting', sourceRuleId: 'codeql:js/missing-rate-limiting', evidences: at(5) });
+  assert.notEqual(rateLimit, semgrep);
 });
