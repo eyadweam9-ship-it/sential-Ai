@@ -6002,6 +6002,31 @@ const App = {
         this.navigate('finding');
     },
 
+    // Human-in-the-loop review: records the analyst's verdict on a finding via /api/findings/:id/triage.
+    async triageFinding(id, verificationStatus, status) {
+        const notesEl = document.getElementById('review-notes-' + id);
+        const notes = notesEl ? notesEl.value.trim() : '';
+        const body = { notes };
+        if (verificationStatus) body.verificationStatus = verificationStatus;
+        if (status) body.status = status;
+        try {
+            const res = await API.request('findings/' + id + '/triage', { method: 'POST', body: JSON.stringify(body) });
+            const f = this.findingsData && this.findingsData.find(x => x.id == id);
+            if (f && res.finding) {
+                f.verificationStatus = res.finding.verificationStatus;
+                f.status = res.finding.status;
+                f.reviewNotes = res.finding.reviewNotes;
+                f.reviewedBy = res.finding.reviewedBy;
+                f.reviewedAt = res.finding.reviewedAt;
+            }
+            const label = status === 'FALSE_POSITIVE' ? 'Marked as false positive' : (verificationStatus === 'NEEDS_REVIEW' ? 'Flagged for review' : 'Confirmed');
+            showToast(label + '.', 'success');
+            this.render();
+        } catch (err) {
+            showToast('Could not save review: ' + (err.message || 'error'), 'error');
+        }
+    },
+
     // =========================================================
     // 10. STEP 6: FINDING DETAILS (EXACT FIGMA me COMPONENT)
     // =========================================================
@@ -6120,6 +6145,22 @@ const App = {
 
                     ${tab === 'overview' ? `
                         <div class="detail-body">
+                            <section class="detail-section" id="human-review-section">
+                                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                                    <h2 style="margin:0;">Human review</h2>
+                                    ${finding.reviewedBy
+                                        ? `<span style="font-size:11px; color:#64748b;">Reviewed by ${escapeHtml(finding.reviewedBy)}${finding.reviewedAt ? ' · ' + new Date(finding.reviewedAt).toLocaleDateString() : ''}</span>`
+                                        : `<span style="font-size:11px; color:#b45309; font-weight:700;">Not reviewed yet</span>`}
+                                </div>
+                                <p style="font-size:12px; color:#64748b; margin:6px 0 10px;">An analyst confirms whether this is real. Your decision is recorded; marking a false positive also suppresses identical findings on future scans.</p>
+                                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                                    <button type="button" class="button button-sm" style="background:#dcfce7; color:#15803d; border:1px solid #bbf7d0;" onclick="App.triageFinding(${finding.id}, 'VERIFIED', 'OPEN')">${Icons.get('check','size-3.5')} Confirm (real)</button>
+                                    <button type="button" class="button button-sm" style="background:#fee2e2; color:#b91c1c; border:1px solid #fecaca;" onclick="App.triageFinding(${finding.id}, 'VERIFIED', 'FALSE_POSITIVE')">${Icons.get('x','size-3.5')} False positive</button>
+                                    <button type="button" class="button button-sm" style="background:#fef3c7; color:#b45309; border:1px solid #fde68a;" onclick="App.triageFinding(${finding.id}, 'NEEDS_REVIEW', null)">${Icons.get('clock','size-3.5')} Needs review</button>
+                                </div>
+                                <textarea id="review-notes-${finding.id}" placeholder="Reviewer note (optional)" rows="2" style="width:100%; padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; font-size:12px; resize:vertical; background:transparent; color:inherit;">${escapeHtml(finding.reviewNotes || '')}</textarea>
+                            </section>
+
                             <section class="detail-section">
                                 <h2>What we found</h2>
                                 <p id="finding-what-p">${escapeHtml(whatFound)}</p>
