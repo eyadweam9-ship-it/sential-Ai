@@ -1,4 +1,5 @@
 import { prisma } from '../config/db';
+import { computeSecurityScore, countBySeverity } from '../utils/security-score';
 
 export interface GraphNode {
   id: string;
@@ -151,7 +152,7 @@ export class AttackGraphService {
       }
     }
 
-    const initialScore = Math.max(15, 100 - (scan.findings.filter(f => f.severity === 'CRITICAL').length * 25 + scan.findings.filter(f => f.severity === 'HIGH').length * 15 + scan.findings.filter(f => f.severity === 'MEDIUM').length * 5));
+    const initialScore = computeSecurityScore(countBySeverity(scan.findings));
 
     return {
       scanId,

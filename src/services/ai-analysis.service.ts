@@ -1,4 +1,5 @@
 import { prisma } from '../config/db';
+import { computeSecurityScore } from '../utils/security-score';
 
 export interface StructuredFindingAIAnalysis {
   summary: string;
@@ -102,8 +103,8 @@ export async function generateScanExecutiveSummary(scanId: number): Promise<Exec
   const highs = findings.filter(f => f.severity === 'HIGH').length;
   const mediums = findings.filter(f => f.severity === 'MEDIUM').length;
 
-  let riskScore = 100 - (criticals * 30 + highs * 15 + mediums * 5);
-  riskScore = Math.max(0, Math.min(100, riskScore));
+  const lows = findings.filter(f => f.severity === 'LOW').length;
+  const riskScore = computeSecurityScore({ critical: criticals, high: highs, medium: mediums, low: lows });
 
   let overallPosture: 'CRITICAL_RISK' | 'HIGH_RISK' | 'MODERATE_RISK' | 'SECURE' = 'SECURE';
   if (criticals > 0) overallPosture = 'CRITICAL_RISK';

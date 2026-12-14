@@ -4853,6 +4853,10 @@ html[data-theme="dark"] .tool-matrix-tile [style*="color:#334155"] {
 html[data-theme="dark"] .tool-matrix-tile [style*="color:#64748b"] {
     color: #94a3b8 !important;
 }
+/* Engine header counters ("Tools Completed  6 / 7") sit outside the tiles */
+html[data-theme="dark"] #tools-completed-ratio {
+    color: #f1f5f9 !important;
+}
 html[data-theme="dark"] .tool-status-pill {
     background: #141f36 !important;
     color: #94a3b8 !important;

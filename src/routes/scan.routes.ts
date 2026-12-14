@@ -5,6 +5,7 @@ import multer from 'multer';
 import AdmZip from 'adm-zip';
 import { safeExtractZip } from '../scanner/safe-extract';
 import { prisma } from '../config/db';
+import { computeSecurityScore } from '../utils/security-score';
 import { validateTargetUrl, isInternalHostname } from '../services/validator.service';
 import { crawlWebsite, safeFetchText } from '../services/crawler.service';
 import { checkAuthorizationGate, extractHostname } from '../services/authorization.service';
@@ -1776,8 +1777,7 @@ scanRouter.get('/findings/list', async (req: Request, res: Response): Promise<vo
     const lowCount = findings.filter((f) => f.severity.toUpperCase() === 'LOW').length;
     const resolvedCount = findings.filter((f) => f.status.toLowerCase() === 'fixed').length;
 
-    let calcScore = 100 - (criticalCount * 25 + highCount * 15 + mediumCount * 8 + lowCount * 3);
-    calcScore = Math.max(15, Math.min(100, calcScore));
+    const calcScore = computeSecurityScore({ critical: criticalCount, high: highCount, medium: mediumCount, low: lowCount });
 
     res.json({
       success: true,
@@ -2040,8 +2040,7 @@ scanRouter.get('/reports/assessment', async (req: Request, res: Response): Promi
       lowCount = scan.vulnerabilities.filter((v) => v.severity.toUpperCase() === 'LOW').length;
     }
 
-    let calcScore = 100 - (criticalCount * 25 + highCount * 15 + medCount * 8 + lowCount * 3);
-    calcScore = Math.max(15, Math.min(100, calcScore));
+    const calcScore = computeSecurityScore({ critical: criticalCount, high: highCount, medium: medCount, low: lowCount });
 
     res.json({
       success: true,
@@ -2139,10 +2138,12 @@ scanRouter.get('/:id/tasks', optionalAuth, async (req: Request, res: Response): 
       include: { executions: true },
       orderBy: { id: 'asc' },
     });
+    const scanRow = await prisma.scan.findUnique({ where: { id: scanId }, select: { status: true } });
 
     res.status(200).json({
       success: true,
       scanId,
+      scanStatus: scanRow?.status || null,
       tasks,
     });
   } catch (error) {

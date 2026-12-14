@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../config/db';
+import { computeSecurityScore } from '../utils/security-score';
 import { analyzeFindingWithAI } from '../services/ai-analysis.service';
 import { GitRemediationService } from '../services/git-remediation.service';
 import { PlatformPatchService } from '../services/platform-patch.service';
@@ -157,8 +158,7 @@ findingsRouter.get('/list', async (req: AuthenticatedRequest, res: Response): Pr
     const lowCount = findings.filter((f) => f.severity.toUpperCase() === 'LOW').length;
     const resolvedCount = findings.filter((f) => f.status.toUpperCase() === 'FIXED').length;
 
-    let calcScore = 100 - (criticalCount * 25 + highCount * 15 + mediumCount * 8 + lowCount * 3);
-    calcScore = Math.max(15, Math.min(100, calcScore));
+    const calcScore = computeSecurityScore({ critical: criticalCount, high: highCount, medium: mediumCount, low: lowCount });
 
     res.status(200).json({
       success: true,

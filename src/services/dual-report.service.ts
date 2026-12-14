@@ -1,5 +1,6 @@
 import { GeneratedReportData } from './report.service';
 import { knowledgeBaseService } from './knowledge-base.service';
+import { computeSecurityScore } from '../utils/security-score';
 
 /**
  * Generates an Executive Cyber Risk & Compliance Assessment Report.
@@ -9,7 +10,7 @@ import { knowledgeBaseService } from './knowledge-base.service';
  */
 export function generateExecutiveReport(data: GeneratedReportData, lang: 'ar' | 'en' = 'en'): string {
   const isAr = lang === 'ar';
-  const score = Math.max(10, Math.min(100, data.executiveSummary?.riskScore ?? (100 - (data.findingsCount.critical * 25 + data.findingsCount.high * 15 + data.findingsCount.medium * 5))));
+  const score = data.executiveSummary?.riskScore ?? computeSecurityScore(data.findingsCount);
   let grade = 'A+';
   let gradeColor = '#16a34a';
   if (score < 50) { grade = 'F'; gradeColor = '#dc2626'; }

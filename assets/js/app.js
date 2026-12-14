@@ -4584,7 +4584,7 @@ const App = {
                                     badgeEl.className = 'status';
                                     badgeEl.style.color = '#64748b';
                                     if (markerEl) markerEl.textContent = '—';
-                                } else if (t.status === 'FAILED') {
+                                } else if (t.status === 'FAILED' || t.status === 'TIMED_OUT' || t.status === 'CANCELLED') {
                                     badgeEl.className = 'status status-low';
                                     if (markerEl) markerEl.textContent = '!';
                                 }
@@ -5308,9 +5308,13 @@ const App = {
                                 pillEl.style.background = '#f1f5f9';
                                 pillEl.style.color = '#64748b';
                                 completedCount++;
-                            } else if (t.status === 'FAILED') {
+                            } else if (t.status === 'FAILED' || t.status === 'TIMED_OUT') {
+                                pillEl.textContent = t.status === 'TIMED_OUT' ? 'Timed out' : 'Failed';
                                 pillEl.style.background = '#fef2f2';
                                 pillEl.style.color = '#b91c1c';
+                            } else if (t.status === 'CANCELLED') {
+                                pillEl.style.background = '#f1f5f9';
+                                pillEl.style.color = '#475569';
                             } else if (t.status === 'RUNNING') {
                                 pillEl.style.background = '#eff6ff';
                                 pillEl.style.color = '#1d4ed8';
@@ -5323,11 +5327,26 @@ const App = {
 
                     const badgeEl = document.getElementById('scan-status-badge');
                     if (badgeEl) {
-                        const allDone = taskRes.tasks.every(t => t.status === 'COMPLETED' || t.status === 'SKIPPED');
-                        const hasFail = taskRes.tasks.some(t => t.status === 'FAILED');
-                        const statusStr = allDone ? (hasFail ? 'PARTIAL' : 'COMPLETED') : 'RUNNING';
+                        // Prefer the scan's own status from the server; derive it from the tasks only as a fallback.
+                        const TERMINAL = ['COMPLETED', 'SKIPPED', 'FAILED', 'TIMED_OUT', 'CANCELLED'];
+                        const serverStatus = String(taskRes.scanStatus || '').toUpperCase();
+                        const allDone = taskRes.tasks.every(t => TERMINAL.includes(t.status));
+                        const hasFail = taskRes.tasks.some(t => ['FAILED', 'TIMED_OUT'].includes(t.status));
+                        const statusStr = ['COMPLETED', 'PARTIAL', 'FAILED', 'CANCELLED'].includes(serverStatus)
+                            ? serverStatus
+                            : (allDone ? (hasFail ? 'PARTIAL' : 'COMPLETED') : 'RUNNING');
                         badgeEl.textContent = statusStr;
-                        badgeEl.className = `badge ${statusStr === 'COMPLETED' ? 'badge-low' : (statusStr === 'PARTIAL' ? 'badge-high' : 'badge-info')}`;
+                        // The badge carries inline colours, so set them directly (a class alone would not override them).
+                        const BADGE_COLORS = {
+                            COMPLETED: ['#ecfdf5', '#047857'],
+                            PARTIAL: ['#fffbeb', '#b45309'],
+                            FAILED: ['#fef2f2', '#b91c1c'],
+                            CANCELLED: ['#f1f5f9', '#475569'],
+                            RUNNING: ['#eff6ff', '#2563eb']
+                        };
+                        const [bg, fg] = BADGE_COLORS[statusStr] || BADGE_COLORS.RUNNING;
+                        badgeEl.style.background = bg;
+                        badgeEl.style.color = fg;
                     }
                 }
             } catch (e) {
