@@ -60,18 +60,21 @@ export class OsvScannerAdapter implements SecurityToolAdapter {
     try { fs.rmSync(outPath, { force: true }); } catch { /* stale result from an earlier run */ }
     const timeoutMs = input.timeoutMs ?? 180_000;
 
+    // osv-scanner's own directory walk visits only the root on Windows (and under WSL1 on /mnt/*),
+    // then reports "No package sources found". Locate the lock files ourselves and pass each with -L.
+    const lockfiles = findLockfiles(input.sourcePath);
+    if (lockfiles.length === 0) return skipped(this.name, this.version, started, 'No dependency manifests (package-lock.json, requirements.txt, etc.) were found to scan.');
+
     // Native Windows binary first; if it is missing or the OS refuses to start it (Smart App
     // Control reports spawn UNKNOWN), run Google's Linux build inside WSL instead.
     const bin = ToolLocator.osvScanner();
     let run: ProcessResult | null = null;
     let startError = '';
     if (bin) {
-      run = await runProcess(bin, ['scan', 'source', '--recursive', '--format', 'json', '--output', outPath, input.sourcePath], { timeoutMs });
+      run = await runProcess(bin, ['scan', 'source', ...lockfiles.flatMap((f) => ['-L', f]), '--format', 'json', '--output-file', outPath], { timeoutMs });
       if (run.startError) { startError = run.startError; run = null; }
     }
     if (!run && (await wslHasTool(WSL_OSV))) {
-      const lockfiles = findLockfiles(input.sourcePath);
-      if (lockfiles.length === 0) return skipped(this.name, this.version, started, 'No dependency manifests (package-lock.json, requirements.txt, etc.) were found to scan.');
       const lockArgs = lockfiles.flatMap((f) => ['-L', toWslPath(f)]);
       run = await runInWsl(WSL_OSV, ['scan', 'source', ...lockArgs, '--format', 'json', '--output-file', toWslPath(outPath)], {}, { timeoutMs });
       if (run.startError) { startError = `WSL: ${run.startError}`; run = null; }
