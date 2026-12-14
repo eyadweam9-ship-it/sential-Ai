@@ -9,7 +9,7 @@ export const ENV = {
   OPENAI_API_KEY: process.env.OPENAI_API_KEY || '',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
   // Google retires model names; override here without touching code.
-  GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+  GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
   STORAGE_DIR: process.env.STORAGE_DIR || 'storage',
   MAX_UPLOAD_SIZE_MB: Number(process.env.MAX_UPLOAD_SIZE_MB || 50),
   // Presentation-only switch: lets the fictional demo domains skip DNS/file ownership checks.

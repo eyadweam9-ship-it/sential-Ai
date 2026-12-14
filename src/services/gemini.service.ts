@@ -16,11 +16,22 @@ export type GeminiResult =
   | { ok: false; reason: 'no-key' | 'http-error' | 'empty' | 'network'; status?: number; message: string; model: string };
 
 export function geminiModel(): string {
-  return (process.env.GEMINI_MODEL || ENV.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  return (process.env.GEMINI_MODEL || ENV.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+}
+
+/** Primary model, then backups (GEMINI_FALLBACK_MODELS, comma-separated) for when it is busy or retired. */
+export function geminiModels(): string[] {
+  const backups = (process.env.GEMINI_FALLBACK_MODELS || 'gemini-flash-lite-latest').split(',').map((m) => m.trim()).filter(Boolean);
+  return [...new Set([geminiModel(), ...backups])];
 }
 
 export function geminiConfigured(): boolean {
   return Boolean((process.env.GEMINI_API_KEY || ENV.GEMINI_API_KEY || '').trim());
+}
+
+/** Busy (429/503), retired or unknown (404), or no answer in time: worth trying the next model. */
+function worthRetrying(r: GeminiResult): boolean {
+  return !r.ok && (r.reason === 'network' || r.status === 404 || r.status === 429 || r.status === 503);
 }
 
 export async function geminiGenerate(
@@ -29,7 +40,21 @@ export async function geminiGenerate(
   timeoutMs = 20_000,
   systemInstruction?: string
 ): Promise<GeminiResult> {
-  const model = geminiModel();
+  let last: GeminiResult | null = null;
+  for (const model of geminiModels()) {
+    last = await geminiGenerateWith(model, contents, generationConfig, timeoutMs, systemInstruction);
+    if (last.ok || !worthRetrying(last)) return last;
+  }
+  return last!;
+}
+
+async function geminiGenerateWith(
+  model: string,
+  contents: GeminiContent[],
+  generationConfig: Record<string, unknown> = {},
+  timeoutMs = 20_000,
+  systemInstruction?: string
+): Promise<GeminiResult> {
   const key = (process.env.GEMINI_API_KEY || ENV.GEMINI_API_KEY || '').trim();
   if (!key) return { ok: false, reason: 'no-key', message: 'GEMINI_API_KEY is not set in .env', model };
 
