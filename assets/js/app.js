@@ -104,166 +104,6 @@ const STEPS = [
     { id: 'report', label: 'Assessment Report', step: 7, icon: 'file' }
 ];
 
-// Exact 5 Findings from Figma Prototype (de array)
-const FIGMA_FINDINGS = [
-    {
-        id: 1,
-        title: 'SQL Injection in user search',
-        endpoint: '/api/v2/users/search',
-        path: 'POST /api/v2/users/search',
-        severity: 'Critical',
-        sev: 'Critical',
-        cwe_id: 'CWE-89',
-        type: 'CWE-89',
-        cvss: '9.8',
-        status: 'Fix ready',
-        description: 'Untrusted input is passed directly into a database query, allowing an attacker to access or modify sensitive data.',
-        what_we_found: 'The <code>query</code> parameter is concatenated directly into a SQL statement without validation or parameterization. This allows arbitrary SQL commands to be executed.',
-        method: 'POST',
-        request_code: `POST /api/v2/users/search HTTP/1.1\nHost: app.northstar.io\nContent-Type: application/json\n\n{\n  "query": "' OR 1=1 --",\n  "limit": 20\n}`,
-        response_code: 'The server returned 2,481 user records, confirming that the injected condition changed the intended query behavior.',
-        patch_file: 'src/api/users/search.ts',
-        patch_diff: `- const users = await db.query(\n-   "SELECT * FROM users WHERE name LIKE '%" + query + "%'"\n- );\n+ const users = await db.query(\n+   "SELECT * FROM users WHERE name LIKE $1",\n+   [\`%\${query}%\`]\n+ );`,
-        owasp: 'A03: Injection',
-        date: 'June 14, 2025',
-        asset: 'app.northstar.io',
-        confidence: '98% · Confirmed'
-    },
-    {
-        id: 2,
-        title: 'Broken object level authorization',
-        endpoint: '/api/v2/users/{id}',
-        path: 'GET /api/v2/users/{id}',
-        severity: 'Critical',
-        sev: 'Critical',
-        cwe_id: 'CWE-639',
-        type: 'CWE-639',
-        cvss: '9.1',
-        status: 'Fix ready',
-        description: 'The endpoint does not verify whether the requesting user has permission to access the specified user object.',
-        what_we_found: 'User IDs passed in the route are directly queried without validating that the authenticated user owns or is authorized to view the resource.',
-        method: 'GET',
-        request_code: `GET /api/v2/users/42 HTTP/1.1\nHost: app.northstar.io\nAuthorization: Bearer test_token`,
-        response_code: 'The server returned sensitive user data belonging to user ID 42 without ownership checks.',
-        patch_file: 'src/api/users/controller.ts',
-        patch_diff: `- const user = await db.findUser(req.params.id);\n+ const user = await db.findUserForTenant(req.params.id, req.user.tenantId);`,
-        owasp: 'A01: Broken Access Control',
-        date: 'June 14, 2025',
-        asset: 'app.northstar.io',
-        confidence: '99% · Confirmed'
-    },
-    {
-        id: 3,
-        title: 'Stored cross-site scripting',
-        endpoint: '/api/v2/comments',
-        path: 'POST /api/v2/comments',
-        severity: 'High',
-        sev: 'High',
-        cwe_id: 'CWE-79',
-        type: 'CWE-79',
-        cvss: '7.5',
-        status: 'Reviewing',
-        description: 'User input submitted to the comments endpoint is rendered in HTML without proper sanitization.',
-        what_we_found: 'Unsanitized user payload stored in database and executed in victim client browser context.',
-        method: 'POST',
-        request_code: `POST /api/v2/comments HTTP/1.1\nHost: app.northstar.io\n\n{\n  "body": "<script>alert(1)</script>"\n}`,
-        response_code: 'Payload accepted with HTTP 201 Created and echoed without escaping.',
-        patch_file: 'src/components/Comments.tsx',
-        patch_diff: `- <div dangerouslySetInnerHTML={{ __html: comment.body }} />\n+ <div>{comment.body}</div>`,
-        owasp: 'A03: Injection',
-        date: 'June 14, 2025',
-        asset: 'app.northstar.io',
-        confidence: '95% · Confirmed'
-    },
-    {
-        id: 4,
-        title: 'Missing rate limiting',
-        endpoint: '/api/v2/auth/reset',
-        path: 'POST /api/v2/auth/reset',
-        severity: 'High',
-        sev: 'High',
-        cwe_id: 'CWE-770',
-        type: 'CWE-770',
-        cvss: '7.1',
-        status: 'Fix ready',
-        description: 'Password reset endpoint does not enforce rate limiting, allowing automated brute-force attacks.',
-        what_we_found: 'Multiple automated POST requests to /reset were accepted without throttling or IP cooldown.',
-        method: 'POST',
-        request_code: `POST /api/v2/auth/reset HTTP/1.1\nHost: app.northstar.io\n\n{\n  "email": "victim@example.com"\n}`,
-        response_code: '50 consecutive requests processed in under 2 seconds without HTTP 429.',
-        patch_file: 'src/middleware/rateLimit.ts',
-        patch_diff: `+ router.post('/reset', rateLimiter({ max: 5, windowMs: 15 * 60 * 1000 }), handleReset);`,
-        owasp: 'A04: Insecure Design',
-        date: 'June 14, 2025',
-        asset: 'app.northstar.io',
-        confidence: '96% · Confirmed'
-    },
-    {
-        id: 5,
-        title: 'Session cookie misconfiguration',
-        endpoint: '/session',
-        path: 'SET-COOKIE /session',
-        severity: 'Medium',
-        sev: 'Medium',
-        cwe_id: 'CWE-614',
-        type: 'CWE-614',
-        cvss: '5.3',
-        status: 'Open',
-        description: 'Session cookies lack the SameSite=Strict and Secure flags, making them vulnerable to CSRF and interception.',
-        what_we_found: 'Cookie set without Secure and SameSite attributes in response header.',
-        method: 'SET-COOKIE',
-        request_code: `POST /api/v2/login HTTP/1.1\nHost: app.northstar.io`,
-        response_code: 'Set-Cookie: session_id=xyz123; Path=/; HttpOnly',
-        patch_file: 'src/config/session.ts',
-        patch_diff: `- cookie: { secure: false, sameSite: 'lax' }\n+ cookie: { secure: true, sameSite: 'strict', httpOnly: true }`,
-        owasp: 'A05: Security Misconfiguration',
-        date: 'June 14, 2025',
-        asset: 'app.northstar.io',
-        confidence: '92% · Confirmed'
-    }
-];
-
-const DEFAULT_HISTORY = [
-    {
-        id: 101,
-        target_name: 'Northstar Cloud API Core',
-        target_url: 'https://app.northstar.io',
-        environment: 'PRODUCTION',
-        scan_mode: 'scan_only',
-        status: 'COMPLETED',
-        progress: 100,
-        critical_count: 2,
-        high_count: 1,
-        total_findings: 5,
-        created_at: new Date(Date.now() - 3600000 * 2).toISOString()
-    },
-    {
-        id: 102,
-        target_name: 'Auth & Billing Service',
-        target_url: 'auth-service-repo.zip',
-        environment: 'DEVELOPMENT',
-        scan_mode: 'scan_fix_test',
-        status: 'COMPLETED',
-        progress: 100,
-        critical_count: 1,
-        high_count: 2,
-        total_findings: 4,
-        created_at: new Date(Date.now() - 86400000).toISOString()
-    },
-    {
-        id: 103,
-        target_name: 'Staging Gateway Testing',
-        target_url: 'https://staging.northstar.io',
-        environment: 'STAGING',
-        scan_mode: 'scan_only',
-        status: 'COMPLETED',
-        progress: 100,
-        critical_count: 0,
-        high_count: 1,
-        total_findings: 2,
-        created_at: new Date(Date.now() - 86400000 * 3).toISOString()
-    }
-];
 
 const App = {
     currentView: 'welcome',
@@ -704,8 +544,6 @@ const App = {
         } else if (this.currentView === 'settings') {
             this.loadScanHistory();
             if (this.settingsTab === 'projects') this.loadProjects();
-        } else if (this.currentView === 'url') {
-            if (this.projectsList === undefined || this.projectsList === null) this.loadScanProjects();
         } else if (this.currentView === 'scope') {
             this.ensureAuthLoaded();
         } else if (this.currentView === 'report') {
@@ -1558,38 +1396,37 @@ const App = {
         this.render();
     },
 
-    // Project selection for a scan (required — there is no default workspace on the server).
-    onScanProjectChange(val) {
-        this.scanState.projectId = val ? Number(val) : null;
+    /**
+     * A clean label for a scan target: a URL shows as its host, an uploaded folder/archive as its
+     * own name. The server's disk path (D:\...\uploads\users\...) is never shown.
+     */
+    displayTarget(location) {
+        const raw = String(location || '').trim();
+        if (!raw) return '';
+        if (/^https?:\/\//i.test(raw)) {
+            try { return new URL(raw).host; } catch (e) { return raw; }
+        }
+        if (!/[\\/]/.test(raw)) return raw.replace(/^\d{10,}-/, '');
+        const base = raw.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || raw;
+        return base.replace(/^\d{10,}-/, '');
     },
 
-    async loadScanProjects() {
-        if (this._loadingScanProjects) return;
-        this._loadingScanProjects = true;
-        try {
-            const res = await API.request('projects');
-            this.projectsList = (res && res.projects) ? res.projects : [];
-        } catch (e) {
-            this.projectsList = this.projectsList || [];
+    /** "edu.amirnagy.com · STAGING" or "test5 · Source code (SAST)" for the dashboard header. */
+    dashboardTargetDesc() {
+        const t = this.currentScanTarget;
+        if (t && t.name) {
+            return `${t.name} · ${t.kind === 'CODE' ? 'Source code (SAST)' : (String(t.environment || '').toUpperCase() || 'Web application')}`;
         }
-        this._loadingScanProjects = false;
-        if (this.currentView === 'url') this.render();
+        const env = (this.scanState.environment || 'development').toLowerCase();
+        return `${this.currentTargetLabel()} · ${env === 'development' ? 'Source code (SAST)' : env.toUpperCase()}`;
     },
 
-    async createProjectInline() {
-        const name = window.prompt('New project name:');
-        if (!name || !name.trim()) return;
-        try {
-            const res = await API.request('projects', { method: 'POST', body: JSON.stringify({ name: name.trim() }) });
-            if (res && res.project) {
-                this.projectsList = [res.project, ...(this.projectsList || [])];
-                this.scanState.projectId = res.project.id;
-            }
-            showToast('Project created.', 'success');
-            this.render();
-        } catch (err) {
-            showToast('Could not create project: ' + (err.message || 'error'), 'error');
-        }
+    /** The real target of the assessment on screen; never a placeholder site. */
+    currentTargetLabel() {
+        return (this.currentScanTarget && this.currentScanTarget.name)
+            || this.displayTarget(this.scanState.url)
+            || this.displayTarget(this.scanState.uploadedFile && this.scanState.uploadedFile.name)
+            || '—';
     },
 
     // =========================================================
@@ -1611,27 +1448,6 @@ const App = {
                 title: 'Target & Environment',
                 copy: 'Select your deployment environment and configure the target application or repository to evaluate.'
             })}
-
-            <!-- Project selection (required — every scan is filed under a project; no default workspace) -->
-            <div class="form-card" style="margin-bottom:1rem;">
-                <div class="form-card-head">
-                    <div class="icon-tile blue">${Icons.get('folder', 'size-5')}</div>
-                    <div>
-                        <h2>Project</h2>
-                        <p>Choose which project this assessment belongs to.</p>
-                    </div>
-                </div>
-                <div class="mt-4" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
-                    <select id="scan-project-select" onchange="App.onScanProjectChange(this.value)" style="flex:1 1 260px; padding:0.6rem 0.8rem; border:1px solid var(--border,#e2e8f0); border-radius:8px; font-size:0.85rem; background:transparent; color:inherit;">
-                        <option value="">— Select a project —</option>
-                        ${(this.projectsList || []).map(p => `<option value="${p.id}" ${String(this.scanState.projectId) === String(p.id) ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
-                    </select>
-                    <button type="button" class="button button-sm" onclick="App.createProjectInline()" style="padding:0.55rem 0.9rem;">
-                        ${Icons.get('plus', 'size-3.5')} New project
-                    </button>
-                </div>
-                ${(!this.projectsList || this.projectsList.length === 0) ? `<p style="font-size:11px; color:#b45309; margin-top:8px;">No projects yet — create one to continue.</p>` : ''}
-            </div>
 
             <!-- Environment Selection Grid (3 Distinct Cards) -->
             <div class="env-grid">
@@ -2555,11 +2371,6 @@ const App = {
         const files = event.target.files;
         if (!files || files.length === 0) return;
 
-        if (!this.scanState.projectId) {
-            showToast('Select a project first.', 'error');
-            return;
-        }
-
         const first = files[0];
         const folderName = first.webkitRelativePath ? first.webkitRelativePath.split('/')[0] : 'project_source';
         this.scanState.isUploading = true;
@@ -2676,10 +2487,6 @@ const App = {
     },
 
     async uploadSelectedFile(file, customName) {
-        if (!this.scanState.projectId) {
-            showToast('Select a project first.', 'error');
-            return;
-        }
         this.scanState.isUploading = true;
         showToast('Uploading project archive for static analysis...', 'info');
         try {
@@ -3135,7 +2942,8 @@ const App = {
         const isDev = env === 'development' || Boolean(this.scanState.uploadedFile);
         if (isDev) return;
 
-        const targetUrl = (this.scanState.url || 'https://app.northstar.io').trim();
+        const targetUrl = (this.scanState.url || '').trim();
+        if (!targetUrl) return;
 
         // Always check live gate status in background so admin approval is picked up immediately
         if (!this.scanState.authData.gateAllowed) {
@@ -3221,7 +3029,7 @@ const App = {
     },
 
     async runDnsVerification() {
-        const targetUrl = (this.scanState.url || 'https://app.northstar.io').trim();
+        const targetUrl = (this.scanState.url || '').trim();
         const targetId = this.scanState.authData.targetId;
 
         this.scanState.authData.isCheckingDns = true;
@@ -3262,7 +3070,7 @@ const App = {
     },
 
     async runFileVerification() {
-        const targetUrl = (this.scanState.url || 'https://app.northstar.io').trim();
+        const targetUrl = (this.scanState.url || '').trim();
         const targetId = this.scanState.authData.targetId;
 
         this.scanState.authData.isCheckingFile = true;
@@ -3293,7 +3101,7 @@ const App = {
     },
 
     openOfficialLetterTemplate() {
-        const targetUrl = (this.scanState.url || 'https://app.northstar.io').trim();
+        const targetUrl = (this.scanState.url || '').trim();
         const operatorName = (this.currentUser?.name || 'Security Assessor').trim();
         const orgName = (this.scanState.name || 'Target Organization').trim();
         const url = `/api/authorization/template?targetUrl=${encodeURIComponent(targetUrl)}&operatorName=${encodeURIComponent(operatorName)}&orgName=${encodeURIComponent(orgName)}`;
@@ -3337,7 +3145,7 @@ const App = {
         try {
             const formData = new FormData();
             formData.append('letterFile', file);
-            formData.append('targetUrl', (this.scanState.url || 'https://app.northstar.io').trim());
+            formData.append('targetUrl', (this.scanState.url || '').trim());
             if (this.scanState.authData.targetId) {
                 formData.append('targetId', String(this.scanState.authData.targetId));
             }
@@ -3648,7 +3456,7 @@ const App = {
         const env = (this.scanState.environment || 'development').toLowerCase();
         const isDev = env === 'development';
         const verifyMethod = this.scanState.verifyMethod || 0;
-        const targetUrl = (this.scanState.url || 'https://app.northstar.io').trim();
+        const targetUrl = (this.scanState.url || '').trim();
         const hostname = targetUrl.replace(/^https?:\/\//i, '').split('/')[0].split(':')[0] || 'target-domain.com';
 
         const auth = this.scanState.authData;
@@ -4196,12 +4004,6 @@ const App = {
             return;
         }
 
-        // Projects are explicit — the scan must belong to a chosen project.
-        if (!this.scanState.projectId) {
-            showToast('Select a project before launching the assessment.', 'error');
-            return;
-        }
-
         const btn = document.querySelector('.page-actions .button-primary');
         if (btn) {
             btn.disabled = true;
@@ -4293,7 +4095,7 @@ const App = {
         const isHybrid = Boolean(!isDev && (this.scanState.optionalCodeFile || this.scanState.gitRepoUrl));
         const targetHost = isDev
             ? (this.scanState.uploadedFile?.name || 'Local Code Repository')
-            : ((this.scanState.url || 'aymanaboelela.com').replace(/^https?:\/\//, '').replace(/\/.*$/, '') || 'aymanaboelela.com');
+            : (this.displayTarget(this.scanState.url) || 'Target application');
 
         const firstSnip = (this.scanState.liveCodeStream && this.scanState.liveCodeStream.length > 0)
             ? this.scanState.liveCodeStream[0]
@@ -5111,14 +4913,12 @@ const App = {
         const isDev = env === 'development';
         const hasOptionalCode = Boolean(this.scanState.optionalCodeFile || this.scanState.gitRepoUrl);
         const isHybrid = !isDev && hasOptionalCode;
-        const targetDesc = isDev 
-            ? (this.scanState.uploadedFile?.name || 'Local Code Repository (SAST)')
-            : `${(this.scanState.url || 'aymanaboelela.com').replace(/^https?:\/\//, '')} · ${env.toUpperCase()}`;
+        const targetDesc = this.dashboardTargetDesc();
 
         return `
             ${renderPageTitle({
                 title: 'Security findings',
-                copy: `${escapeHtml(targetDesc)} · ${isScanOnly ? 'Scan Only Assessment' : 'Full Lifecycle Assessment'}`,
+                copy: `<span id="dash-target-desc">${escapeHtml(targetDesc)}</span> · ${isScanOnly ? 'Scan Only Assessment' : 'Full Lifecycle Assessment'}`,
                 action: `
                     <div class="flex gap-2">
                         <button type="button" class="button button-secondary" onclick="App.triggerRescan()">
@@ -5543,6 +5343,10 @@ const App = {
                 if (findingsRes && Array.isArray(findingsRes.findings)) {
                     scanFindings = findingsRes.findings;
                 }
+                // The scanned target of THIS assessment (not whatever the wizard last held).
+                this.currentScanTarget = (findingsRes && findingsRes.target) || null;
+                const descEl = document.getElementById('dash-target-desc');
+                if (descEl) descEl.textContent = this.dashboardTargetDesc();
             }
             this.findingsData = scanFindings;
 
@@ -5925,7 +5729,7 @@ const App = {
                 || f.filePath 
                 || f.path 
                 || '/';
-            const cweLabel = f.cwe || f.cwe_id || f.category || f.type || 'CWE-200';
+            const cweLabel = f.cwe || f.cwe_id || f.category || f.type || 'CWE n/a';
             const cat = (f.scanCategory || f.scan_category || 'SAST').toUpperCase();
             const catBadge = `<span class="badge" style="font-size:9px; padding:1px 5px; border-radius:4px; background:#f1f5f9; color:#475569; font-weight:700; margin-right:5px; border:1px solid #e2e8f0;">${escapeHtml(cat)}</span>`;
             const isNeedsReview = f.confidence === 'NEEDS_REVIEW' || f.status === 'Needs Review' || f.findingStatus === 'NEEDS_REVIEW';
@@ -6131,7 +5935,7 @@ const App = {
         const sev = (finding.severity || finding.sev || 'Medium').toLowerCase();
         const sevClass = sev === 'critical' ? 'critical' : sev === 'high' ? 'high' : sev === 'medium' ? 'medium' : 'low';
         const sevLabel = (finding.severity || finding.sev || 'Medium').toUpperCase();
-        const cwe = finding.cwe || finding.cwe_id || finding.category || finding.type || 'CWE-200';
+        const cwe = finding.cwe || finding.cwe_id || finding.category || finding.type || 'CWE n/a';
         const cvss = finding.cvss || finding.cvss_score || (sev === 'critical' ? '9.8' : (sev === 'high' ? '7.5' : (sev === 'medium' ? '5.3' : '3.1')));
         const title = finding.title || 'Security Finding';
         const desc = finding.description || (finding.aiAnalyses && finding.aiAnalyses[0]?.summary) || 'Vulnerability identified during automated security assessment.';
@@ -6140,9 +5944,15 @@ const App = {
                     || finding.endpoint 
                     || finding.filePath 
                     || finding.path 
-                    || (this.scanState.url || 'https://aymanaboelela.com/');
-        const cleanEndpoint = rawLoc.replace(/^(GET|POST|PUT|DELETE|PATCH)\s+/, '');
-        const method = finding.method || (rawLoc.startsWith('GET') ? 'GET' : (rawLoc.startsWith('http') ? 'GET' : 'POST'));
+                    || this.currentTargetLabel();
+        const verbMatch = rawLoc.match(/^(GET|POST|PUT|DELETE|PATCH)\s+/);
+        const isWebLoc = Boolean(verbMatch) || /^https?:\/\//i.test(rawLoc);
+        const firstLine = (finding.evidences && finding.evidences[0] && finding.evidences[0].lineStart) || finding.lineStart;
+        // A source-code finding points at file:line; only a web finding has an HTTP verb (and never a guessed one).
+        const cleanEndpoint = isWebLoc
+            ? rawLoc.replace(/^(GET|POST|PUT|DELETE|PATCH)\s+/, '')
+            : `${rawLoc.replace(/\\/g, '/')}${firstLine ? ':' + firstLine : ''}`;
+        const method = finding.method || (verbMatch ? verbMatch[1] : (isWebLoc ? 'GET' : 'FILE'));
 
         const whatFound = (finding.aiAnalyses && finding.aiAnalyses[0]?.technicalDetails)
                        || (finding.evidences && finding.evidences[0]?.evidenceSummary)
@@ -6152,7 +5962,9 @@ const App = {
 
         const reqCode = (finding.evidences && finding.evidences[0]?.rawSnippet)
                      || finding.request_code
-                     || `${method} ${cleanEndpoint} HTTP/1.1\nHost: ${(this.scanState.url || 'aymanaboelela.com').replace(/^https?:\/\//, '')}\nTool: ${finding.toolName || 'Engine'}\nRule: ${finding.sourceRuleId || 'Verified'}`;
+                     || (isWebLoc
+                         ? `${method} ${cleanEndpoint} HTTP/1.1\nHost: ${this.currentTargetLabel()}\nTool: ${finding.toolName || 'Engine'}\nRule: ${finding.sourceRuleId || '—'}`
+                         : `File: ${cleanEndpoint}\nProject: ${this.currentTargetLabel()}\nTool: ${finding.toolName || 'Engine'}\nRule: ${finding.sourceRuleId || '—'}`);
 
         const resCode = (finding.aiAnalyses && finding.aiAnalyses[0]?.evidenceExplanation)
                      || (finding.evidences && finding.evidences[0]?.evidenceSummary)
@@ -6169,8 +5981,8 @@ const App = {
         const owasp = finding.owasp_category || finding.category || finding.owasp || 'A05: Security Misconfiguration';
         const dateVal = (finding.createdAt || finding.created_at)
             ? new Date(finding.createdAt || finding.created_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-            : 'October 21, 2026';
-        const assetVal = (this.scanState.url || 'aymanaboelela.com').replace(/^https?:\/\//, '');
+            : '—';
+        const assetVal = this.currentTargetLabel();
         const isAsideNeedsReview = finding.confidence === 'NEEDS_REVIEW' || finding.status === 'Needs Review' || finding.status === 'NEEDS_REVIEW' || finding.findingStatus === 'NEEDS_REVIEW';
         const confVal = isAsideNeedsReview ? 'NEEDS_REVIEW · Requires Review' : (finding.confidence ? `${finding.confidence} · Confirmed` : 'HIGH · Confirmed');
         const statusVal = isScanOnly 
@@ -6532,7 +6344,7 @@ server {
             const confEl = document.getElementById('aside-conf-val');
 
             const targetLoc = (f.evidences && f.evidences[0] && (f.evidences[0].url || f.evidences[0].filePath)) || f.endpoint || f.filePath || '/';
-            const cweVal = f.cwe || f.cwe_id || f.category || 'CWE-200';
+            const cweVal = f.cwe || f.cwe_id || f.category || 'CWE n/a';
             const cvssVal = f.cvss_score || (f.severity === 'CRITICAL' ? '9.5' : (f.severity === 'HIGH' ? '7.8' : (f.severity === 'MEDIUM' ? '5.3' : '3.1')));
 
             if (titleEl && f.title) titleEl.textContent = f.title;
@@ -6565,7 +6377,7 @@ server {
             }
             if (dateEl && (f.created_at || f.createdAt)) dateEl.textContent = new Date(f.created_at || f.createdAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
             if (owaspEl) owaspEl.textContent = f.owasp_category || f.category || 'A05: Security Misconfiguration';
-            if (assetEl) assetEl.textContent = (this.scanState.url || 'aymanaboelela.com').replace(/^https?:\/\//, '');
+            if (assetEl) assetEl.textContent = this.currentTargetLabel();
             if (confEl) confEl.textContent = f.confidence ? `${f.confidence} · Confirmed` : 'HIGH · Confirmed';
 
             if (f.remediation) {
@@ -6645,10 +6457,8 @@ server {
         const user = this.getCurrentUser();
         const clientOrg = user.organization || (user.name ? `${user.name} Workspace` : 'Client Account');
         const isDev = this.scanState.environment === 'development';
-        const targetUrl = this.scanState.url || 'https://aymanaboelela.com/';
-        const targetName = isDev
-            ? (this.scanState.uploadedFile?.name || 'Local Code Repository')
-            : targetUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+        const targetUrl = this.scanState.url || '';
+        const targetName = this.currentTargetLabel();
         const scanId = this.scanState.currentScanId || 'N/A';
         const env = (this.scanState.environment || 'staging').toUpperCase();
         const mode = (this.scanState.scanType || 'scan_only') === 'scan_only' ? 'Scan Only' : 'Full Lifecycle';
@@ -6890,7 +6700,7 @@ server {
                             const num = String(idx + 1).padStart(2, '0');
                             const sev = (f.severity || f.sev || 'Medium').toUpperCase();
                             const sevLower = sev.toLowerCase();
-                            const cweLabel = f.cwe || f.cwe_id || f.category || f.type || 'CWE-200';
+                            const cweLabel = f.cwe || f.cwe_id || f.category || f.type || 'CWE n/a';
                             const toolLabel = f.toolName || 'DAST';
                             const locationStr = (f.evidences && f.evidences[0] && (f.evidences[0].url || f.evidences[0].filePath))
                                 || f.endpoint
@@ -7271,11 +7081,19 @@ server {
             const targets = p.targets || [];
             const targetCount = (p._count && p._count.targets) != null ? p._count.targets : targets.length;
             const reportCount = (p._count && p._count.reports) != null ? p._count.reports : 0;
-            const targetsHtml = targets.length > 0
-                ? targets.slice(0, 5).map(t => `
+            // One row per real target: re-uploading the same folder must not list it twice.
+            const seenTargets = new Set();
+            const uniqueTargets = targets.filter(t => {
+                const key = `${this.displayTarget(t.url)}|${t.environment || ''}`;
+                if (seenTargets.has(key)) return false;
+                seenTargets.add(key);
+                return true;
+            });
+            const targetsHtml = uniqueTargets.length > 0
+                ? uniqueTargets.slice(0, 5).map(t => `
                     <div style="display:flex; align-items:center; gap:0.5rem; font-size:0.72rem; color:var(--text-muted,#64748b); padding:2px 0;">
-                        ${Icons.get('globe', 'size-3')}
-                        <span style="direction:ltr;">${escapeHtml(t.url || '—')}</span>
+                        ${Icons.get(/^https?:\/\//i.test(t.url || '') ? 'globe' : 'folder', 'size-3')}
+                        <span style="direction:ltr;">${escapeHtml(this.displayTarget(t.url) || '—')}</span>
                         <span style="background:#f1f5f9; border-radius:4px; padding:0 6px;">${escapeHtml(t.environment || 'PRODUCTION')}</span>
                         <span style="color:${t.authorizationStatus === 'VERIFIED' || t.authorizationStatus === 'APPROVED' ? '#15803d' : '#b45309'};">${escapeHtml(t.authorizationStatus || 'PENDING')}</span>
                     </div>`).join('')
@@ -7288,7 +7106,7 @@ server {
                             <div style="font-weight:700; font-size:0.9rem; color:inherit;">${escapeHtml(p.name)}</div>
                             <div style="font-size:0.75rem; color:var(--text-muted,#64748b);">${escapeHtml(p.description || 'No description')}</div>
                         </div>
-                        <span style="font-size:0.72rem; color:var(--text-muted,#64748b);">${targetCount} target(s) · ${reportCount} report(s)</span>
+                        <span style="font-size:0.72rem; color:var(--text-muted,#64748b);">${uniqueTargets.length || targetCount} target(s) · ${reportCount} report(s)</span>
                         <button type="button" class="history-clear-icon-btn" title="Delete project" onclick="App.deleteProject(${p.id}, '${escapeHtml((p.name || '').replace(/'/g, ''))}')">
                             ${Icons.get('trash', 'size-3.5')}
                         </button>
@@ -7345,9 +7163,7 @@ server {
 
         let historyList = [];
         if (!isHistoryCleared) {
-            historyList = (this.scanHistoryList && this.scanHistoryList.length > 0)
-                ? this.scanHistoryList.filter(item => !deletedIds.includes(item.id))
-                : DEFAULT_HISTORY.filter(item => !deletedIds.includes(item.id));
+            historyList = (this.scanHistoryList || []).filter(item => !deletedIds.includes(item.id));
         }
 
         const draft = this.getActiveDraftScan();
@@ -7497,8 +7313,7 @@ server {
         
         let list = [];
         if (!isHistoryCleared) {
-            list = this.scanHistoryList.length > 0 ? this.scanHistoryList : DEFAULT_HISTORY;
-            list = list.filter(item => !deletedIds.includes(item.id));
+            list = (this.scanHistoryList || []).filter(item => !deletedIds.includes(item.id));
         }
 
         const draft = this.getActiveDraftScan();
@@ -7554,7 +7369,7 @@ server {
                                 <span class="history-pill badge-draft">In Progress</span>
                             </div>
                             <div class="history-item-meta-line">
-                                <span class="history-target-url">${escapeHtml(item.target_url)}</span>
+                                <span class="history-target-url">${escapeHtml(item.target_display || this.displayTarget(item.target_url))}</span>
                                 <span class="history-meta-sep">•</span>
                                 <span class="history-date">Current Setup</span>
                                 <span class="history-meta-sep">•</span>
@@ -7596,7 +7411,7 @@ server {
                             <span class="history-pill ${modeBadgeClass}">${modeLabel}</span>
                         </div>
                         <div class="history-item-meta-line">
-                            <span class="history-target-url">${escapeHtml(item.target_url || 'Target Codebase')}</span>
+                            <span class="history-target-url">${escapeHtml(item.target_display || this.displayTarget(item.target_url) || 'Source code')}</span>
                             <span class="history-meta-sep">•</span>
                             <span class="history-date">${dateStr}</span>
                             <span class="history-meta-sep">•</span>
@@ -7681,7 +7496,7 @@ server {
             const isHistoryCleared = localStorage.getItem('sentinel_history_all_cleared') === 'true';
             let count = 0;
             if (!isHistoryCleared) {
-                count = (this.scanHistoryList.length > 0 ? this.scanHistoryList : DEFAULT_HISTORY).filter(item => !deletedIds.includes(item.id)).length;
+                count = (this.scanHistoryList || []).filter(item => !deletedIds.includes(item.id)).length;
             }
             if (this.getActiveDraftScan() && !deletedIds.includes('draft-session')) {
                 count += 1;
@@ -7749,14 +7564,10 @@ server {
             const res = await API.getScanHistory();
             if (res && res.success && Array.isArray(res.history)) {
                 this.scanHistoryList = res.history.filter(item => !deletedIds.includes(item.id));
-            } else if (this.scanHistoryList.length === 0) {
-                this.scanHistoryList = DEFAULT_HISTORY.filter(item => !deletedIds.includes(item.id));
             }
         } catch (e) {
+            // Keep whatever real history we already had; never substitute sample scans.
             console.warn('Scan history load error:', e);
-            if (this.scanHistoryList.length === 0) {
-                this.scanHistoryList = DEFAULT_HISTORY.filter(item => !deletedIds.includes(item.id));
-            }
         }
         this.renderHistoryRows();
     },

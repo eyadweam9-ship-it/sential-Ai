@@ -225,7 +225,7 @@ findingsRouter.get('/export-csv', async (req: AuthenticatedRequest, res: Respons
         items = dbFindings.map((f) => ({
           id: f.id,
           title: f.title,
-          cwe_id: f.cwe || 'CWE-200',
+          cwe_id: f.cwe || null,
           filePath: f.evidences[0]?.filePath || f.evidences[0]?.url || '/api/endpoint',
           severity: f.severity,
           status: 'Detected',
@@ -239,7 +239,7 @@ findingsRouter.get('/export-csv', async (req: AuthenticatedRequest, res: Respons
         items = dbVulns.map((v) => ({
           id: v.id,
           title: v.title,
-          cwe_id: 'CWE-200',
+          cwe_id: null,
           filePath: v.filePath || '/api/endpoint',
           severity: v.severity,
           status: v.status || 'OPEN',

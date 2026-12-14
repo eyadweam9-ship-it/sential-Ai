@@ -104,7 +104,8 @@ scanRouter.post('/import-api-spec', async (req: Request, res: Response): Promise
  */
 function resolveUserStorageWorkspace(userId?: number | null, projectId?: number | null): string {
   const userSegment = userId ? `user_${userId}` : 'guest';
-  const projectSegment = projectId ? `project_${projectId}` : 'default';
+  // Uploads arrive before the scan (and its auto-filed project) exist, so they wait in "incoming".
+  const projectSegment = projectId ? `project_${projectId}` : 'incoming';
   const workspacePath = path.join(uploadDir, 'users', userSegment, 'projects', projectSegment);
   if (!fs.existsSync(workspacePath)) {
     fs.mkdirSync(workspacePath, { recursive: true });
@@ -615,6 +616,27 @@ const SAST_FINDINGS = [
 ];
 
 /**
+ * Files a scan under the project named after its target, so scans of the same site or the same
+ * code folder always land together and a second scan never creates a duplicate project.
+ */
+async function autoProjectFor(userId: number, targetLocation: string, isCode: boolean): Promise<number> {
+  const name = (targetDisplayName(targetLocation) || 'Untitled target').slice(0, 120);
+  const existing = await prisma.project.findFirst({ where: { userId, name }, orderBy: { id: 'asc' } });
+  if (existing) return existing.id;
+  const created = await prisma.project.create({
+    data: {
+      userId,
+      name,
+      description: isCode ? 'Source code analysed with static (SAST) tools' : `Web application at ${name}`,
+    },
+  });
+  await prisma.auditLog
+    .create({ data: { userId, action: 'PROJECT_AUTO_CREATE', details: `Project "${name}" (#${created.id}) created for its first scan.` } })
+    .catch(() => null);
+  return created.id;
+}
+
+/**
  * Helper to ensure a target exists in database within user-isolated project workspace
  */
 async function getOrCreateTarget(options: {
@@ -639,7 +661,7 @@ async function getOrCreateTarget(options: {
 
   const normalizedEnv = options.environment.toUpperCase();
   const isDevTarget = options.targetType === 'FILE_ZIP' || normalizedEnv === 'DEVELOPMENT';
-  const targetIdentifier = isDevTarget ? (options.filePath || options.name || 'uploaded_project.zip') : (options.url || 'https://app.northstar.io');
+  const targetIdentifier = isDevTarget ? (options.filePath || options.name || 'uploaded_project.zip') : (options.url || '');
 
   // Check if this EXACT host already has an authorized target within this user's project.
   // Exact-host match (not substring) so "douri.online.evil.com" cannot inherit "douri.online"'s approval.
@@ -775,21 +797,25 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
       }).catch(() => null);
     }
 
-    // 1b. Projects are explicit — no default workspace. A scan must target a chosen project.
+    // 1b. Projects. The user never has to pick one: each scan is filed automatically under the
+    // project named after its target (see autoProjectFor below). An explicit projectId, when an
+    // API client sends one, must exist and belong to the caller.
     const authUserRole = (authReq.user?.role || '').toUpperCase();
     const isAdminUser = authUserRole === 'ADMIN';
-    if (!currentProjectId) {
-      res.status(400).json({ success: false, error: 'Select a project before launching a scan.' });
+    if (!currentUserId) {
+      res.status(401).json({ success: false, error: 'Sign in to run a scan.' });
       return;
     }
-    const scanProject = await prisma.project.findUnique({ where: { id: currentProjectId } });
-    if (!scanProject) {
-      res.status(404).json({ success: false, error: 'Project not found.' });
-      return;
-    }
-    if (scanProject.userId && currentUserId && !isAdminUser && scanProject.userId !== currentUserId) {
-      res.status(403).json({ success: false, error: 'You do not have access to this project.' });
-      return;
+    if (currentProjectId) {
+      const scanProject = await prisma.project.findUnique({ where: { id: currentProjectId } });
+      if (!scanProject) {
+        res.status(404).json({ success: false, error: 'Project not found.' });
+        return;
+      }
+      if (!isAdminUser && scanProject.userId !== currentUserId) {
+        res.status(403).json({ success: false, error: 'You do not have access to this project.' });
+        return;
+      }
     }
 
     // 2. Target Resolution & URL / SSRF Validation
@@ -890,6 +916,9 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
     if (effectiveCookie) scopeObj.sessionCookie = String(effectiveCookie).trim();
     if (effectiveAuth) scopeObj.authHeader = String(effectiveAuth).trim();
 
+    const effectiveProjectId = currentProjectId
+      || await autoProjectFor(currentUserId, targetLocation, isDevelopment && targetType !== 'URL');
+
     const target = await getOrCreateTarget({
       url: targetLocation,
       name: assessmentTitle,
@@ -899,7 +928,7 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
       scope: JSON.stringify(scopeObj),
       isAuthorized: gateAllowed,
       userId: currentUserId,
-      projectId: currentProjectId,
+      projectId: effectiveProjectId,
     });
 
     // 7. Save Scan Configuration in Database (Prisma ScanConfiguration)
@@ -1200,7 +1229,7 @@ scanRouter.get('/progress', optionalAuth, async (req: Request, res: Response): P
     const isScanOnly = (scan?.scanMode || 'scan_only') === 'scan_only';
     const isDev = (scan?.environment || 'PRODUCTION').toUpperCase() === 'DEVELOPMENT';
     const isHybrid = scanConfig?.scanProfile === 'HYBRID_DAST_SAST';
-    const targetLabel = scan?.target?.url || (isDev ? 'uploaded_project.zip' : 'https://app.northstar.io');
+    const targetLabel = targetDisplayName(scan?.target?.url) || (isDev ? 'Uploaded source code' : 'Target application');
     const rateLimit = scanConfig?.rateLimitRps || (scan?.environment === 'STAGING' ? 25 : 10);
 
     // Tailored stages based on Environment & Scan Profile
@@ -1434,18 +1463,22 @@ scanRouter.get('/history', optionalAuth, async (req: Request, res: Response): Pr
       take: 50,
       include: {
         target: { include: { project: true } },
-        vulnerabilities: true,
+        vulnerabilities: { select: { severity: true } },
+        findings: { select: { severity: true } },
       },
     });
 
     const history = scans.map(s => {
-      const critCount = s.vulnerabilities.filter(v => (v.severity || '').toUpperCase() === 'CRITICAL').length;
-      const highCount = s.vulnerabilities.filter(v => (v.severity || '').toUpperCase() === 'HIGH').length;
-      const totalCount = s.vulnerabilities.length;
+      // Count the de-duplicated findings the user actually sees; legacy scans only have vulnerabilities.
+      const rows: { severity: string | null }[] = s.findings.length ? s.findings : s.vulnerabilities;
+      const critCount = rows.filter(v => (v.severity || '').toUpperCase() === 'CRITICAL').length;
+      const highCount = rows.filter(v => (v.severity || '').toUpperCase() === 'HIGH').length;
+      const totalCount = rows.length;
       return {
         id: s.id,
         target_name: s.target?.name || (s.environment === 'DEVELOPMENT' ? 'Local Code Repository' : 'Target Application'),
-        target_url: s.target?.url || (s.environment === 'DEVELOPMENT' ? 'project_source.zip' : 'https://app.northstar.io'),
+        target_url: s.target?.url || '',
+        target_display: targetDisplayName(s.target?.url),
         environment: s.environment || 'DEVELOPMENT',
         scan_mode: s.scanMode || 'scan_only',
         status: s.status || 'COMPLETED',
@@ -1541,14 +1574,37 @@ scanRouter.delete('/:id', optionalAuth, async (req: Request, res: Response): Pro
 /**
  * GET /api/findings/list
  */
-function determineScanCategory(toolName?: string | null, category?: string | null): 'SAST' | 'DAST' | 'SCA' | 'SECRETS' | 'IAC' {
+const DYNAMIC_TOOLS = ['OWASP_ZAP', 'NUCLEI', 'WPSCAN', 'WHATWEB', 'TESTSSL'];
+
+/**
+ * A human label for a scan target that never exposes the server's disk layout:
+ * a URL becomes its host, an uploaded folder/archive becomes its own name
+ * (the upload timestamp prefix is dropped).
+ */
+function targetDisplayName(location?: string | null): string {
+  const raw = (location || '').trim();
+  if (!raw) return '';
+  if (/^https?:\/\//i.test(raw)) {
+    try { return new URL(raw).host; } catch { return raw; }
+  }
+  const base = raw.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || raw;
+  return base.replace(/^\d{10,}-/, '');
+}
+
+/**
+ * Classifies a finding by HOW it was found, not by its vulnerability type:
+ * a misconfiguration spotted by reading server.js is SAST; the same issue probed on a live URL is DAST.
+ */
+function determineScanCategory(toolName?: string | null, category?: string | null, location?: string | null): 'SAST' | 'DAST' | 'SCA' | 'SECRETS' | 'IAC' {
   const t = (toolName || '').toUpperCase();
   const c = (category || '').toUpperCase();
+  const tools = t.split('&').map(s => s.trim());
 
-  if (t === 'CHECKOV' || c.includes('IAC') || c.includes('INFRASTRUCTURE') || c.includes('CONTAINER')) return 'IAC';
-  if (t === 'GITLEAKS' || c.includes('SECRET') || c.includes('CREDENTIAL') || c.includes('EXPOSURE') || c.includes('PII')) return 'SECRETS';
-  if (t === 'TRIVY' || t === 'OSV_SCANNER' || t === 'NPM_AUDIT' || c.includes('DEPENDENCY') || c.includes('SUPPLY_CHAIN')) return 'SCA';
-  if (t === 'OWASP_ZAP' || t === 'NUCLEI' || t === 'WPSCAN' || t === 'WHATWEB' || t === 'TESTSSL' || c.includes('SECURITY_MISCONFIGURATION')) return 'DAST';
+  if (tools.includes('CHECKOV') || c.includes('IAC') || c.includes('INFRASTRUCTURE') || c.includes('CONTAINER')) return 'IAC';
+  if (tools.includes('GITLEAKS') || c.includes('SECRET') || c.includes('CREDENTIAL')) return 'SECRETS';
+  if (tools.some(x => ['TRIVY', 'OSV_SCANNER', 'NPM_AUDIT'].includes(x)) || c.includes('DEPENDENCY') || c.includes('SUPPLY_CHAIN')) return 'SCA';
+  if (tools.some(x => DYNAMIC_TOOLS.includes(x))) return 'DAST';
+  if (location && /^https?:\/\//i.test(location)) return 'DAST';
   return 'SAST';
 }
 
@@ -1644,16 +1700,16 @@ scanRouter.get('/findings/list', async (req: Request, res: Response): Promise<vo
         verification_status: f.verificationStatus || 'UNVERIFIED',
         verificationStatus: f.verificationStatus || 'UNVERIFIED',
         findingStatus: f.status || 'CONFIRMED',
-        cwe: f.cwe || 'CWE-200',
-        cwe_id: f.cwe || 'CWE-200',
+        cwe: f.cwe || null,
+        cwe_id: f.cwe || null,
         cvss_score: finalCvss,
         cvss: String(finalCvss),
         cvssScore: finalCvss,
         cvssVector: f.cvssVector || 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N',
         status: f.status === 'NEEDS_REVIEW' ? 'Needs Review' : (isScanOnly ? 'Detected' : 'Open'),
         category: f.category || (isDev ? 'Static Code Analysis (SAST)' : 'Web Application Security'),
-        scanCategory: determineScanCategory(f.toolName, f.category),
-        scan_category: determineScanCategory(f.toolName, f.category),
+        scanCategory: determineScanCategory(f.toolName, f.category, ev?.url || ev?.filePath),
+        scan_category: determineScanCategory(f.toolName, f.category, ev?.url || ev?.filePath),
         parameter: 'input',
         first_detected_at: f.createdAt.toISOString().split('T')[0],
         description: f.description,
@@ -1687,8 +1743,8 @@ scanRouter.get('/findings/list', async (req: Request, res: Response): Promise<vo
         toolName: 'SEMGREP',
         severity: v.severity,
         sev: v.severity.charAt(0) + v.severity.slice(1).toLowerCase(),
-        cwe: 'CWE-200',
-        cwe_id: 'CWE-200',
+        cwe: null,
+        cwe_id: null,
         cvss_score: v.severity === 'CRITICAL' ? 9.8 : v.severity === 'HIGH' ? 7.5 : 5.0,
         cvss: v.severity === 'CRITICAL' ? '9.8' : v.severity === 'HIGH' ? '7.5' : '5.0',
         status: isScanOnly ? 'Detected' : (v.status === 'OPEN' ? 'Fix ready' : 'Fixed'),
@@ -1782,9 +1838,9 @@ scanRouter.get('/findings/detail', async (req: Request, res: Response): Promise<
         rawSnippet: evidence?.rawSnippet || null,
         severity: sev,
         sev: sev.charAt(0) + sev.slice(1).toLowerCase(),
-        cwe: unifiedFinding.cwe || 'CWE-200',
-        cwe_id: unifiedFinding.cwe || 'CWE-200',
-        type: unifiedFinding.cwe || 'CWE-200',
+        cwe: unifiedFinding.cwe || null,
+        cwe_id: unifiedFinding.cwe || null,
+        type: unifiedFinding.cwe || null,
         cvss: sev === 'CRITICAL' ? '9.8' : sev === 'HIGH' ? '7.5' : sev === 'MEDIUM' ? '5.3' : '3.1',
         cvss_score: sev === 'CRITICAL' ? 9.8 : sev === 'HIGH' ? 7.5 : sev === 'MEDIUM' ? 5.3 : 3.1,
         status: isScanOnly ? 'Detected' : 'Open',
@@ -1825,9 +1881,9 @@ scanRouter.get('/findings/detail', async (req: Request, res: Response): Promise<
         filePath: dbVuln.filePath || null,
         severity: sev,
         sev: sev.charAt(0) + sev.slice(1).toLowerCase(),
-        cwe_id: 'CWE-200',
-        cwe: 'CWE-200',
-        type: 'CWE-200',
+        cwe_id: null,
+        cwe: null,
+        type: null,
         cvss: sev === 'CRITICAL' ? '9.8' : sev === 'HIGH' ? '7.5' : '5.0',
         status: isScanOnly ? 'Detected' : (dbVuln.status === 'OPEN' ? 'Fix ready' : 'Fixed'),
         description: dbVuln.description || '',
@@ -1900,7 +1956,7 @@ scanRouter.get('/findings/export-csv', async (req: Request, res: Response): Prom
         items = dbFindings.map((f) => ({
           id: f.id,
           title: f.title,
-          cwe_id: f.cwe || 'CWE-200',
+          cwe_id: f.cwe || null,
           filePath: f.evidences[0]?.filePath || f.evidences[0]?.url || '/api/endpoint',
           severity: f.severity,
           status: 'Detected',
@@ -1914,7 +1970,7 @@ scanRouter.get('/findings/export-csv', async (req: Request, res: Response): Prom
         items = dbVulns.map((v) => ({
           id: v.id,
           title: v.title,
-          cwe_id: 'CWE-200',
+          cwe_id: null,
           filePath: v.filePath || '/api/endpoint',
           severity: v.severity,
           status: v.status || 'OPEN',
@@ -1991,7 +2047,7 @@ scanRouter.get('/reports/assessment', async (req: Request, res: Response): Promi
       success: true,
       report: {
         title: 'Executive Security Assessment Report',
-        target: scan?.target.url || 'https://aymanaboelela.com',
+        target: targetDisplayName(scan?.target.url) || '',
         environment: scan?.environment || 'PRODUCTION',
         scan_mode: scan?.scanMode || 'scan_only',
         is_scan_only: isScanOnly,
@@ -2117,6 +2173,13 @@ scanRouter.get('/:id/findings', optionalAuth, async (req: Request, res: Response
       }
     }
 
+    const scanMeta = await prisma.scan.findUnique({ where: { id: scanId }, include: { target: true } });
+    const targetInfo = {
+      name: targetDisplayName(scanMeta?.target?.url),
+      environment: scanMeta?.target?.environment || null,
+      kind: /^https?:\/\//i.test(scanMeta?.target?.url || '') ? 'URL' : 'CODE',
+    };
+
     let findings = await prisma.finding.findMany({
       where: { scanId, status: { not: 'FALSE_POSITIVE' } },
       include: { evidences: true, occurrences: true, aiAnalyses: true },
@@ -2140,7 +2203,7 @@ scanRouter.get('/:id/findings', optionalAuth, async (req: Request, res: Response
           category: 'SECURITY_MISCONFIGURATION',
           status: v.status,
           remediation: v.remediation,
-          cwe: 'CWE-200',
+          cwe: null,
           evidences: [{ id: v.id, url: v.filePath || '/', filePath: v.filePath || '/', evidenceSummary: v.description }],
           occurrences: [{ id: v.id, scanner: 'OWASP_ZAP', filePath: v.filePath || '/', lineStart: null, snippet: null }],
           occurrencesCount: 1,
@@ -2149,6 +2212,7 @@ scanRouter.get('/:id/findings', optionalAuth, async (req: Request, res: Response
         res.status(200).json({
           success: true,
           scanId,
+          target: targetInfo,
           count: mapped.length,
           findings: mapped,
         });
@@ -2202,8 +2266,8 @@ scanRouter.get('/:id/findings', optionalAuth, async (req: Request, res: Response
         cvss_score: finalCvss,
         cvssScore: finalCvss,
         cvssVector: f.cvssVector || 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N',
-        scanCategory: determineScanCategory(f.toolName, f.category),
-        scan_category: determineScanCategory(f.toolName, f.category),
+        scanCategory: determineScanCategory(f.toolName, f.category, ev?.url || ev?.filePath),
+        scan_category: determineScanCategory(f.toolName, f.category, ev?.url || ev?.filePath),
         related_findings: relatedList,
         occurrences,
         occurrencesCount: occurrences.length,
@@ -2214,6 +2278,7 @@ scanRouter.get('/:id/findings', optionalAuth, async (req: Request, res: Response
     res.status(200).json({
       success: true,
       scanId,
+      target: targetInfo,
       count: richFindings.length,
       findings: richFindings,
     });

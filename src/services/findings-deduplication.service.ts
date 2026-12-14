@@ -219,7 +219,26 @@ function getRootCauseGroupKey(finding: {
     return `ROOT_IAC:${ruleKey}:${normPath}`;
   }
 
+  // 15. General rule: the same detection rule firing several times in the same file is ONE
+  // finding with several occurrences (e.g. one XPath sink matched on lines 323/325/328/329),
+  // not four separate findings. Different rules or different files stay separate.
+  if (finding.sourceRuleId) {
+    return `ROOT_RULE:${finding.sourceRuleId.toLowerCase()}:${normPath}`;
+  }
+
   return null;
+}
+
+/** When grouped findings carry per-location titles ("...: POST /login"), keep their shared part. */
+// SQLite serialises writers: a busy server can hold the lock past Prisma's 5s default,
+// which closed the transaction mid-merge (P2028). Give merges room to wait and finish.
+const DEDUP_TX_OPTIONS = { maxWait: 15000, timeout: 60000 };
+
+function sharedTitle(titles: string[]): string {
+  const unique = Array.from(new Set(titles.map(t => t.trim())));
+  if (unique.length <= 1) return unique[0] || '';
+  const heads = unique.map(t => t.split(':')[0].trim());
+  return heads.every(h => h === heads[0]) && heads[0] ? heads[0] : unique[0];
 }
 
 /**
@@ -335,7 +354,7 @@ export async function deduplicateScanFindings(scanId: number): Promise<Deduplica
 
         // 5. Delete duplicate finding
         await tx.finding.delete({ where: { id: f.id } });
-      });
+      }, DEDUP_TX_OPTIONS);
 
       mergedCount++;
     }
@@ -408,13 +427,15 @@ export async function deduplicateScanFindings(scanId: number): Promise<Deduplica
         });
 
         const occurrencesCount = consolidatedOccurrences.length;
-        const baseTitle = canonical.title.replace(/\s*\(\d+\s+occurrences.*?\)/i, '');
+        const baseTitle = sharedTitle([canonical.title, ...duplicates.map(d => d.title)])
+          .replace(/\s*\(\d+\s+occurrences.*?\)/i, '');
 
         // Combine descriptions as requested: "إذا كان (File == Previous_File && CWE == Previous_CWE)، ادمجهما في نتيجة واحدة واجمع الوصفين معاً"
         const uniqueDescriptions = [canonical.description, ...duplicates.map(d => d.description)]
           .filter((d): d is string => Boolean(d && d.trim()))
           .filter((d, idx, arr) => arr.indexOf(d) === idx);
-        const combinedDescription = uniqueDescriptions.length > 1
+        // Join a few distinct descriptions; past that, one representative text reads better.
+        const combinedDescription = uniqueDescriptions.length > 1 && uniqueDescriptions.length <= 3
           ? uniqueDescriptions.join(' | ')
           : (canonical.description || baseTitle);
 
@@ -432,6 +453,7 @@ export async function deduplicateScanFindings(scanId: number): Promise<Deduplica
         await tx.finding.update({
           where: { id: canonical.id },
           data: {
+            title: baseTitle || canonical.title,
             toolName: Array.from(toolSet).join(' & '),
             severity: highestSeverity,
             confidence: elevatedConf,
@@ -453,7 +475,7 @@ export async function deduplicateScanFindings(scanId: number): Promise<Deduplica
             }),
           },
         });
-      });
+      }, DEDUP_TX_OPTIONS);
     }
   }
 
