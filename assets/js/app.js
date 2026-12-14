@@ -704,6 +704,8 @@ const App = {
         } else if (this.currentView === 'settings') {
             this.loadScanHistory();
             if (this.settingsTab === 'projects') this.loadProjects();
+        } else if (this.currentView === 'url') {
+            if (this.projectsList === undefined || this.projectsList === null) this.loadScanProjects();
         } else if (this.currentView === 'scope') {
             this.ensureAuthLoaded();
         } else if (this.currentView === 'report') {
@@ -1556,6 +1558,40 @@ const App = {
         this.render();
     },
 
+    // Project selection for a scan (required — there is no default workspace on the server).
+    onScanProjectChange(val) {
+        this.scanState.projectId = val ? Number(val) : null;
+    },
+
+    async loadScanProjects() {
+        if (this._loadingScanProjects) return;
+        this._loadingScanProjects = true;
+        try {
+            const res = await API.request('projects');
+            this.projectsList = (res && res.projects) ? res.projects : [];
+        } catch (e) {
+            this.projectsList = this.projectsList || [];
+        }
+        this._loadingScanProjects = false;
+        if (this.currentView === 'url') this.render();
+    },
+
+    async createProjectInline() {
+        const name = window.prompt('New project name:');
+        if (!name || !name.trim()) return;
+        try {
+            const res = await API.request('projects', { method: 'POST', body: JSON.stringify({ name: name.trim() }) });
+            if (res && res.project) {
+                this.projectsList = [res.project, ...(this.projectsList || [])];
+                this.scanState.projectId = res.project.id;
+            }
+            showToast('Project created.', 'success');
+            this.render();
+        } catch (err) {
+            showToast('Could not create project: ' + (err.message || 'error'), 'error');
+        }
+    },
+
     // =========================================================
     // 6. STEP 2: TARGET & ENVIRONMENT (SAST FILE UPLOAD + URL)
     // =========================================================
@@ -1575,6 +1611,27 @@ const App = {
                 title: 'Target & Environment',
                 copy: 'Select your deployment environment and configure the target application or repository to evaluate.'
             })}
+
+            <!-- Project selection (required — every scan is filed under a project; no default workspace) -->
+            <div class="form-card" style="margin-bottom:1rem;">
+                <div class="form-card-head">
+                    <div class="icon-tile blue">${Icons.get('folder', 'size-5')}</div>
+                    <div>
+                        <h2>Project</h2>
+                        <p>Choose which project this assessment belongs to.</p>
+                    </div>
+                </div>
+                <div class="mt-4" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
+                    <select id="scan-project-select" onchange="App.onScanProjectChange(this.value)" style="flex:1 1 260px; padding:0.6rem 0.8rem; border:1px solid var(--border,#e2e8f0); border-radius:8px; font-size:0.85rem; background:transparent; color:inherit;">
+                        <option value="">— Select a project —</option>
+                        ${(this.projectsList || []).map(p => `<option value="${p.id}" ${String(this.scanState.projectId) === String(p.id) ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+                    </select>
+                    <button type="button" class="button button-sm" onclick="App.createProjectInline()" style="padding:0.55rem 0.9rem;">
+                        ${Icons.get('plus', 'size-3.5')} New project
+                    </button>
+                </div>
+                ${(!this.projectsList || this.projectsList.length === 0) ? `<p style="font-size:11px; color:#b45309; margin-top:8px;">No projects yet — create one to continue.</p>` : ''}
+            </div>
 
             <!-- Environment Selection Grid (3 Distinct Cards) -->
             <div class="env-grid">
@@ -2498,6 +2555,11 @@ const App = {
         const files = event.target.files;
         if (!files || files.length === 0) return;
 
+        if (!this.scanState.projectId) {
+            showToast('Select a project first.', 'error');
+            return;
+        }
+
         const first = files[0];
         const folderName = first.webkitRelativePath ? first.webkitRelativePath.split('/')[0] : 'project_source';
         this.scanState.isUploading = true;
@@ -2507,6 +2569,7 @@ const App = {
 
         try {
             const formData = new FormData();
+            if (this.scanState.projectId) formData.append('projectId', String(this.scanState.projectId));
             formData.append('folderName', folderName);
 
             const IGNORED_SEGMENTS = [
@@ -2613,10 +2676,14 @@ const App = {
     },
 
     async uploadSelectedFile(file, customName) {
+        if (!this.scanState.projectId) {
+            showToast('Select a project first.', 'error');
+            return;
+        }
         this.scanState.isUploading = true;
         showToast('Uploading project archive for static analysis...', 'info');
         try {
-            const res = await API.uploadFile(file);
+            const res = await API.uploadFile(file, this.scanState.projectId);
             if (res.file) {
                 this.scanState.uploadedFile = {
                     name: customName || res.file.originalName || file.name,
@@ -4129,6 +4196,12 @@ const App = {
             return;
         }
 
+        // Projects are explicit — the scan must belong to a chosen project.
+        if (!this.scanState.projectId) {
+            showToast('Select a project before launching the assessment.', 'error');
+            return;
+        }
+
         const btn = document.querySelector('.page-actions .button-primary');
         if (btn) {
             btn.disabled = true;
@@ -4166,6 +4239,7 @@ const App = {
                 }),
                 session_cookie: this.scanState.scope.sessionCookie || undefined,
                 auth_token: this.scanState.scope.authHeader || undefined,
+                projectId: this.scanState.projectId,
                 confirmed_authorization: true
             };
 

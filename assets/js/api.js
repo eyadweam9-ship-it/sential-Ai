@@ -114,8 +114,9 @@ const API = {
     },
 
     // Scans
-    async uploadFile(file) {
+    async uploadFile(file, projectId) {
         const formData = new FormData();
+        if (projectId) formData.append('projectId', String(projectId));
         formData.append('file', file);
         const token = this.getToken();
         const headers = {};

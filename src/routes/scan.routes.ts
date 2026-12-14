@@ -628,58 +628,13 @@ async function getOrCreateTarget(options: {
   userId?: number | null;
   projectId?: number | null;
 }) {
-  let project: any = null;
-
-  // 1. Direct project resolution
-  if (options.projectId) {
-    project = await prisma.project.findUnique({
-      where: { id: options.projectId },
-    });
-  }
-
-  // 2. Resolve or create user's personal security workspace
-  if (!project && options.userId) {
-    project = await prisma.project.findFirst({
-      where: { userId: options.userId },
-      orderBy: { id: 'asc' },
-    });
-
-    if (!project) {
-      project = await prisma.project.create({
-        data: {
-          userId: options.userId,
-          name: 'Personal Security Workspace',
-          description: 'Default personal workspace for security assessments',
-        },
-      });
-    }
-  }
-
-  // 3. Fallback to default system workspace
+  // Projects are explicit. The scan route validates projectId (exists + owned) before
+  // calling this, so there is no default/auto-created workspace and no phantom admin.
+  const project = options.projectId
+    ? await prisma.project.findUnique({ where: { id: options.projectId } })
+    : null;
   if (!project) {
-    project = await prisma.project.findFirst({
-      where: { name: 'Default Security Workspace' },
-    });
-    if (!project) {
-      let admin = await prisma.user.findFirst({ where: { role: 'ADMIN' } });
-      if (!admin) {
-        admin = await prisma.user.create({
-          data: {
-            name: 'Super Admin',
-            email: 'admin@scanner.local',
-            passwordHash: '$2b$10$fKjUub9m2Zc3wi6ItCkFQOwjy1QI5oMswwwv5Tqk0exM7xxtQS3re',
-            role: 'ADMIN',
-          },
-        });
-      }
-      project = await prisma.project.create({
-        data: {
-          userId: admin.id,
-          name: 'Default Security Workspace',
-          description: 'Auto-created workspace for automated scans',
-        },
-      });
-    }
+    throw new Error('A valid project is required to create a scan target.');
   }
 
   const normalizedEnv = options.environment.toUpperCase();
@@ -818,6 +773,23 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
           }),
         },
       }).catch(() => null);
+    }
+
+    // 1b. Projects are explicit — no default workspace. A scan must target a chosen project.
+    const authUserRole = (authReq.user?.role || '').toUpperCase();
+    const isAdminUser = authUserRole === 'ADMIN';
+    if (!currentProjectId) {
+      res.status(400).json({ success: false, error: 'Select a project before launching a scan.' });
+      return;
+    }
+    const scanProject = await prisma.project.findUnique({ where: { id: currentProjectId } });
+    if (!scanProject) {
+      res.status(404).json({ success: false, error: 'Project not found.' });
+      return;
+    }
+    if (scanProject.userId && currentUserId && !isAdminUser && scanProject.userId !== currentUserId) {
+      res.status(403).json({ success: false, error: 'You do not have access to this project.' });
+      return;
     }
 
     // 2. Target Resolution & URL / SSRF Validation
