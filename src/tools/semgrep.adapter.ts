@@ -34,7 +34,9 @@ export class SemgrepAdapter implements SecurityToolAdapter {
       ['scan', '--config', this.rulesDir, '--json', '--output', outPath, '--quiet', '--no-git-ignore', '--timeout', '30', '--max-target-bytes', '2000000', '--disable-version-check', '--metrics', 'off', input.sourcePath],
       { timeoutMs: input.timeoutMs ?? 240_000, env: { SEMGREP_SEND_METRICS: 'off', HOME: dir, PYTHONUTF8: '1' } }
     );
-    if (run.startError) return notInstalled(this.name, this.version, started, 'Run scripts/install-tools.ps1 to enable it.', run.startError);
+    // The binary was found above, so a start error means the OS blocked it from launching
+    // (Smart App Control / antivirus on Windows), not that it is missing. Report an honest skip.
+    if (run.startError) return skipped(this.name, this.version, started, `${this.name} is installed but the operating system blocked it from launching (${lastLines(run.startError) || run.startError}). This is usually Windows Smart App Control or antivirus; it is an environment limit, not a scan failure.`);
 
     const findings = this.parse(outPath, input.sourcePath);
     if (run.timedOut) return failed(this.name, this.version, started, findings, 'Timed out.', 124, outPath);

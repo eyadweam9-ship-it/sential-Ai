@@ -48,13 +48,25 @@ export function runProcess(file: string, args: string[], options: ProcessOptions
     let errSize = 0;
     let settled = false;
 
-    const child = spawn(file, args, {
-      cwd: options.cwd,
-      env,
-      windowsHide: true,
-      detached: process.platform !== 'win32',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    let child;
+    try {
+      child = spawn(file, args, {
+        cwd: options.cwd,
+        env,
+        windowsHide: true,
+        detached: process.platform !== 'win32',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (e: any) {
+      // On Windows, spawn can throw synchronously (e.g. "spawn UNKNOWN", errno -4094) when the OS
+      // blocks the binary — Smart App Control / Application Control, antivirus, or a broken launcher.
+      // Surface it as a start error so the adapter reports an honest skip instead of crashing to FAILED.
+      resolve({
+        exitCode: null, stdout: '', stderr: '', timedOut: false, cancelled: false,
+        durationMs: Date.now() - started, startError: e?.message || String(e),
+      });
+      return;
+    }
 
     const finish = (exitCode: number | null, startError?: string) => {
       if (settled) return;
