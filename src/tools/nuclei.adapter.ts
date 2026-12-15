@@ -58,11 +58,13 @@ export class NucleiAdapter implements SecurityToolAdapter {
     if (input.environment === 'PRODUCTION') {
       args.push('-exclude-tags', 'intrusive,fuzz,dos,brute-force,sqli,xss,rce');
     }
-    // Scan every page the shared crawl reached, not just the home page. Nuclei de-duplicates its own
-    // template runs per URL, so the extra endpoints widen coverage without repeating work.
-    const extra = (input.discoveredUrls || []).filter((u) => /^https?:\/\//i.test(u) && u !== input.targetUrl);
+    // Nuclei's templates add their own paths to each target ({{BaseURL}}/.git/config, /metrics, ...),
+    // so every extra target re-runs the whole template set: on one local target that is ~6 minutes at
+    // 20 requests/s. Feeding it every crawled endpoint (74 on a single-page app) means hours and a
+    // timeout. Besides the target itself, only a few distinct directories are worth a full pass.
+    const extra = this.directoryTargets(input.targetUrl, input.discoveredUrls || [], 4);
     if (extra.length) {
-      const capped = [...new Set([input.targetUrl, ...extra])].slice(0, input.environment === 'PRODUCTION' ? 150 : 600);
+      const capped = [input.targetUrl, ...extra];
       const listPath = path.join(resultsDir, `targets-${input.scanId}.txt`);
       try {
         fs.writeFileSync(listPath, capped.join('\n'), 'utf8');
@@ -107,6 +109,24 @@ export class NucleiAdapter implements SecurityToolAdapter {
       resultPath: outPath,
       errorSummary: ok ? undefined : run.timedOut ? `Timed out after ${Math.round(timeoutMs / 1000)}s` : lastLines(run.stderr) || `Exited with code ${run.exitCode}`,
     };
+  }
+
+  /** Up to `max` crawled directory URLs (no file extension, no query), one per top-level folder. */
+  directoryTargets(targetUrl: string, urls: string[], max: number): string[] {
+    let root: URL;
+    try { root = new URL(targetUrl); } catch { return []; }
+    const byFolder = new Map<string, string>();
+    for (const raw of urls) {
+      let u: URL;
+      try { u = new URL(raw); } catch { continue; }
+      if (u.origin !== root.origin || u.search || /\.[a-z0-9]{1,5}$/i.test(u.pathname)) continue;
+      const folder = u.pathname.split('/').filter(Boolean)[0];
+      if (!folder || byFolder.has(folder)) continue;
+      const rootPath = root.pathname.replace(/\/$/, '');
+      if (`/${folder}` === rootPath) continue;
+      byFolder.set(folder, `${u.origin}/${folder}/`);
+    }
+    return [...byFolder.values()].slice(0, max);
   }
 
   private notInstalled(started: number, detail?: string): ToolExecutionResult {

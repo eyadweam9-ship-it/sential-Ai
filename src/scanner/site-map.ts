@@ -195,8 +195,15 @@ export function parseScriptPaths(js: string): Array<{ path: string; method: stri
   };
   const calls = /(?:\bfetch|\baxios|\bhttp|\$http|\bapi|\bclient|\brequest|\$)(?:\.(get|post|put|patch|delete|ajax))?\s*\(\s*(["'`])((?:https?:\/\/|\/)[^"'`\s]{1,200})\2(?:\s*,\s*\{[^{}]{0,200}?method\s*:\s*["'`](\w+)["'`])?/gi;
   for (let m = calls.exec(js); m; m = calls.exec(js)) add(m[3], (m[4] || m[1] || 'GET').toUpperCase().replace('AJAX', 'GET'));
+  // Calls whose address starts with a variable: http.post(host + '/rest/login', ...) and
+  // http.get(`${host}/rest/search?q=${t}`), the usual shape in Angular/React service classes.
+  const prefixed = /\.(get|post|put|patch|delete)\s*\(\s*(?:[\w$.]+\s*\+\s*(["'`])(\/[^"'`\s]{1,200})\2|`(?:\$\{[^}`]{1,80}\})+(\/[^`\s]{1,200})`)/gi;
+  for (let m = prefixed.exec(js); m; m = prefixed.exec(js)) add(m[3] || m[4], m[1].toUpperCase());
   const literals = /(["'`])(\/(?:api|rest|v\d|graphql|gql|ajax|services?|admin|users?|auth|account|search|products?|orders?|data|wp-json)(?:[\/?][^"'`\s]{0,160})?)\1/gi;
   for (let m = literals.exec(js); m; m = literals.exec(js)) add(m[2]);
+  // Relative links with a query string (./redirect?to=...), e.g. in compiled templates.
+  const relative = /(["'`])\.(\/[A-Za-z][\w\-\/]{0,80}\?[\w\-]+=[^"'`\s]{0,160})\1/g;
+  for (let m = relative.exec(js); m; m = relative.exec(js)) add(m[2]);
   return [...found].map(([path, method]) => ({ path, method }));
 }
 

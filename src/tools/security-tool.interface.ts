@@ -24,6 +24,8 @@ export interface ToolInput {
   authHeaderB?: string;
   /** Pages, forms, parameters and API endpoints found by the shared crawl, for URL-driven tools. */
   discoveredUrls?: string[];
+  /** Non-GET API calls the crawl found in the site's scripts (e.g. POST /rest/user/login). */
+  discoveredRequests?: Array<{ url: string; method: string }>;
   /** URL or local path of an OpenAPI/Swagger description supplied by the user. */
   openApiUrl?: string;
   /** The home page response already fetched by the shared crawl, reused by the fingerprinter so it

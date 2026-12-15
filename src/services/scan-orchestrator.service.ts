@@ -486,6 +486,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           // Hand the discovered map to the URL-driven real tools (Nuclei, ZAP) so they scan every
           // page we found, not just the home page.
           toolInput.discoveredUrls = recon.urls;
+          toolInput.discoveredRequests = recon.apiRequests;
           // Let the fingerprinter reuse the home page the crawl already fetched.
           if (recon.homepage) toolInput.prefetchedHomepage = recon.homepage;
           console.log(`[ScanOrchestrator] Discovery: ${recon.coverage.pagesVisited} pages, ${recon.coverage.inputsFound} inputs, ${recon.coverage.apisFound} APIs, ${recon.coverage.requestsSent} requests sent.`);

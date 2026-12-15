@@ -18,7 +18,7 @@ const SKIP_DIRS = new Set(['node_modules', 'vendor', 'dist', 'build', '.venv', '
 
 /**
  * Runs GitHub's CodeQL engine: builds a CodeQL database from the uploaded source, then runs the
- * standard code-scanning query suite (dataflow/taint queries) and reads the SARIF it writes.
+ * security-extended query suite (dataflow/taint queries) and reads the SARIF it writes.
  *
  * On Windows it runs the Linux CodeQL bundle inside WSL (see scripts/setup-wsl-tools.sh); elsewhere it
  * uses `codeql` from PATH. Compiled languages that need a build (C/C++, Go, Swift) are not analysed.
@@ -41,7 +41,14 @@ export class CodeqlAdapter implements SecurityToolAdapter {
 
   /** Runs codeql in WSL (Windows) or natively. Paths must already be in the right form for that side. */
   private codeql(args: string[], options: ProcessOptions): Promise<ProcessResult> {
-    if (this.useWsl) return runInWsl('codeql', args, { HOME: '/tmp/sential-codeql' }, options);
+    // codeql-python/bin holds a python3 that forces multiprocessing's "fork" start method, which the
+    // Python extractor needs under WSL1 (see scripts/setup-wsl-tools.sh).
+    if (this.useWsl) {
+      return runInWsl('codeql', args, {
+        HOME: '/tmp/sential-codeql',
+        PATH: '/opt/sential/codeql-python/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+      }, options);
+    }
     return runProcess('codeql', args, options);
   }
 
@@ -87,7 +94,9 @@ export class CodeqlAdapter implements SecurityToolAdapter {
         }
 
         const analyze = await this.codeql(
-          ['database', 'analyze', db, '--format=sarif-latest', `--output=${this.hostPath(sarif)}`, '--threads=0', '--quiet'],
+          // security-extended: the default code-scanning queries plus GitHub's lower-precision security
+          // queries (weak password hashing, incomplete URL checks, ...). Shipped with the CodeQL bundle.
+          ['database', 'analyze', db, `codeql/${lang}-queries:codeql-suites/${lang}-security-extended.qls`, '--format=sarif-latest', `--output=${this.hostPath(sarif)}`, '--threads=0', '--quiet'],
           { timeoutMs },
         );
         if (analyze.startError || analyze.timedOut || analyze.exitCode !== 0 || !fs.existsSync(sarif)) {

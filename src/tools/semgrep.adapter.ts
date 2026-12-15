@@ -7,9 +7,9 @@ import { runInWsl, wslHasTool, toWslPath, fromWslPath, WSL_DISTRO } from '../sca
 import { resultsDir, notInstalled, skipped, ok, failed, hasSource } from '../scanner/adapter-helpers';
 
 /**
- * Runs the real Semgrep engine (AST + dataflow) over uploaded source using our bundled rule pack,
- * plus Semgrep's registry rules when the machine is online. The analysis is Semgrep's; we only read
- * its JSON. Rules live in src/scanner/semgrep-rules so a scan works fully offline.
+ * Runs the real Semgrep engine (AST + dataflow) over uploaded source using only our bundled rule
+ * pack (src/scanner/semgrep-rules), so a scan works fully offline and its results do not change with
+ * the public registry. The analysis is Semgrep's; we only read its JSON.
  */
 export class SemgrepAdapter implements SecurityToolAdapter {
   readonly name = 'SEMGREP';

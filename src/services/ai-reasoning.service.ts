@@ -62,14 +62,21 @@ export class AIReasoningService {
           continue;
         }
 
+        // Minified/bundled code (one huge line, short mangled names) makes these line-based
+        // patterns match unrelated code, so it is left to the real analysers (Semgrep/CodeQL).
+        if (this.looksMinified(content)) continue;
+
         this.extractCandidateBlocks(filePath, relPath, content, candidateBlocks);
       } catch {}
     }
 
     // Stage 2A: On-Device Semantic Deep Reasoning Engine (100% Offline / Zero-Cloud)
+    // These are pattern matches, not proofs: they are always reported as needing review, never as
+    // confirmed, whatever the individual rule says.
     for (const block of candidateBlocks) {
-      const semanticFindings = this.auditBlockSemantics(block);
-      findings.push(...semanticFindings);
+      for (const f of this.auditBlockSemantics(block)) {
+        findings.push({ ...f, confidence: 'POTENTIAL', verificationStatus: 'NEEDS_REVIEW' });
+      }
     }
 
     // Stage 2B: Local or Remote LLM Review Layer (if configured)
@@ -83,6 +90,13 @@ export class AIReasoningService {
     }
 
     return findings;
+  }
+
+  /** True for bundled/minified sources: a very long line, or a very high average line length. */
+  static looksMinified(content: string): boolean {
+    const lines = content.split('\n');
+    const longest = lines.reduce((m, l) => Math.max(m, l.length), 0);
+    return longest > 2000 || content.length / Math.max(1, lines.length) > 300;
   }
 
   private static extractCandidateBlocks(
@@ -332,7 +346,7 @@ export class AIReasoningService {
     }
 
     // 5. XPath Injection (CWE-643)
-    if (block.trigger === 'XPATH_INJECTION') {
+    if (block.trigger === 'XPATH_INJECTION' && /xpath/i.test(code)) {
       const hasDynamicConcat = /(?:\+.*?(?:req\.body|req\.query|username|user)|\$\{.*?(?:username|user|req)\})/i.test(code);
       if (hasDynamicConcat) {
         findings.push({

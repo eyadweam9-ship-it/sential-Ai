@@ -10,10 +10,12 @@ rules:
       category: security
     patterns:
       - pattern-either:
-          - pattern: $DB.query("..." + $X + "...")
-          - pattern: $DB.query(`...${$X}...`)
-          - pattern: $DB.raw("..." + $X + "...")
-          - pattern: $DB.$M(`SELECT ...${$X}...`)
+          # ", ..." also matches a call with no further arguments, so options objects
+          # (e.g. sequelize.query(sql, { model })) no longer hide the injection.
+          - pattern: $DB.query("..." + $X + "...", ...)
+          - pattern: $DB.query(`...${$X}...`, ...)
+          - pattern: $DB.raw("..." + $X + "...", ...)
+          - pattern: $DB.$M(`SELECT ...${$X}...`, ...)
       - metavariable-pattern:
           metavariable: $X
           patterns:

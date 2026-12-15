@@ -268,3 +268,52 @@ test('a static finding is not CONFIRMED just because its code reads req.query; a
   const liveProof = { ...semgrep, confidence: 'CONFIRMED' as const, verificationStatus: 'VERIFIED' as const };
   assert.deepEqual(settleConfidence(liveProof, 'CONFIRMED', 'CONFIRMED'), { confidence: 'CONFIRMED', status: 'CONFIRMED' });
 });
+
+test('script paths: Angular-style calls with a variable host keep their method and query', () => {
+  const js = 'search(t){return this.http.get(`${this.hostServer}/rest/products/search?q=${t}`)}'
+    + 'login(e){return this.http.post(this.hostServer+`/rest/user/login`,e)}'
+    + 'x=[`href`,`./redirect?to=https://example.org/`]';
+  const got = parseScriptPaths(js);
+  const find = (p: string) => got.find((g) => g.path === p);
+  assert.equal(find('/rest/products/search?q=1')?.method, 'GET');
+  assert.equal(find('/rest/user/login')?.method, 'POST');
+  assert.ok(find('/redirect?to=https://example.org/'));
+});
+
+test('deep code reasoning: skips minified bundles and never marks a pattern match as confirmed', async () => {
+  const { AIReasoningService } = await import('../src/services/ai-reasoning.service');
+  assert.equal(AIReasoningService.looksMinified('a'.repeat(5000)), true);
+  assert.equal(AIReasoningService.looksMinified('const a = 1;\nconst b = 2;\n'), false);
+  const fs = await import('fs'); const os = await import('os'); const path = await import('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dcr-'));
+  fs.writeFileSync(path.join(dir, 'transfer.js'), [
+    'async function transfer(req, res) {',
+    '  if (account.balance >= amount) {',
+    '    await new Promise((r) => setTimeout(r, 50));',
+    '    account.balance -= amount;',
+    '  }',
+    '}',
+  ].join('\n'));
+  // No model call in a unit test: only the deterministic rules run.
+  const { ENV } = await import('../src/config/env');
+  const env = ENV as any;
+  const saved = { o: env.OPENAI_API_KEY, g: env.GEMINI_API_KEY, l: process.env.LOCAL_LLM_URL };
+  env.OPENAI_API_KEY = ''; env.GEMINI_API_KEY = ''; delete process.env.LOCAL_LLM_URL;
+  try {
+    const findings = await AIReasoningService.analyze(dir);
+    assert.ok(findings.length > 0);
+    for (const f of findings) { assert.equal(f.confidence, 'POTENTIAL'); assert.equal(f.verificationStatus, 'NEEDS_REVIEW'); }
+  } finally {
+    env.OPENAI_API_KEY = saved.o; env.GEMINI_API_KEY = saved.g;
+    if (saved.l !== undefined) process.env.LOCAL_LLM_URL = saved.l;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('nuclei: only the target plus a few distinct directories get a full template pass', async () => {
+  const { NucleiAdapter } = await import('../src/tools/nuclei.adapter');
+  const a = new (NucleiAdapter as any)();
+  const urls = ['http://h/api/Users', 'http://h/api/Products', 'http://h/rest/user/login', 'http://h/ftp/legal.md', 'http://h/ftp',
+    'http://h/rest/x?q=1', 'http://other/admin', 'http://h/a', 'http://h/b', 'http://h/c'];
+  assert.deepEqual(a.directoryTargets('http://h/', urls, 4), ['http://h/api/', 'http://h/rest/', 'http://h/ftp/', 'http://h/a/']);
+});

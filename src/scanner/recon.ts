@@ -7,6 +7,8 @@ export interface ReconResult {
   urls: string[];
   /** HTML bodies of the pages that returned markup, for the form/XSS auditors. */
   htmlContents: string[];
+  /** API calls that are not plain GETs (POST/PUT/...), with the method the page's scripts use. */
+  apiRequests: Array<{ url: string; method: string }>;
   /** The home page's response (headers, cookies, body) so tools like the fingerprinter can reuse it
    *  instead of making a second request that a site under scan load may throttle. */
   homepage?: { url: string; headers: Record<string, string>; setCookies: string[]; body: string };
@@ -81,6 +83,7 @@ export async function reconTarget(baseUrl: string, options: ReconOptions): Promi
   return {
     urls: [...urls],
     htmlContents,
+    apiRequests: map.apis.filter((a) => a.method !== 'GET').map((a) => ({ url: a.url, method: a.method })),
     homepage,
     coverage: {
       pagesVisited: map.pages.length,

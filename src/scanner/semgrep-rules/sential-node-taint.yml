@@ -1,0 +1,326 @@
+# Taint-mode rules for Node.js/TypeScript web code: data that enters through an HTTP request
+# (query, body, params, cookies, headers) and reaches a dangerous sink without a sanitiser.
+# Each rule covers one well-known OWASP/CWE class and is written for Express-style handlers in
+# general, not for any one application.
+rules:
+  - id: sential-taint-code-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Request input reaches code that is evaluated (eval, new Function, vm). An attacker can run
+      arbitrary JavaScript on the server. Never evaluate request data; parse it instead.
+    metadata:
+      cwe: "CWE-94"
+      category: security
+    mode: taint
+    pattern-sources: &request-sources
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.body
+              - pattern: $REQ.params
+              - pattern: $REQ.cookies
+              - pattern: $REQ.headers
+              - pattern: $REQ.header(...)
+          # The incoming request object of an Express/Koa handler, by its usual names.
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request|ctx\.request)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($X)
+              - pattern: new Function(..., $X)
+              - pattern: $VM.runInContext($X, ...)
+              - pattern: $VM.runInNewContext($X, ...)
+              - pattern: $VM.runInThisContext($X, ...)
+              - pattern: new $VM.Script($X, ...)
+              - pattern: $SAFE.eval($X)
+              - pattern: setTimeout($X, ...)
+              - pattern: setInterval($X, ...)
+          - focus-metavariable: $X
+
+  - id: sential-taint-sql-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Request input is built into a SQL statement. This is SQL injection. Use bound parameters
+      (replacements / placeholders) instead of string building.
+    metadata:
+      cwe: "CWE-89"
+      category: security
+    mode: taint
+    pattern-sources: *request-sources
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($Q, ...)
+              - pattern: $DB.raw($Q, ...)
+              - pattern: $DB.exec($Q, ...)
+              - pattern: $DB.run($Q, ...)
+              - pattern: $DB.all($Q, ...)
+              - pattern: $DB.get($Q, ...)
+              - pattern: $DB.$queryRawUnsafe($Q, ...)
+              - pattern: $DB.$executeRawUnsafe($Q, ...)
+          - focus-metavariable: $Q
+          # Only string building is a sink: a tainted value passed as a bound parameter is safe.
+          - pattern-either:
+              - pattern: '"..." + $V'
+              - pattern: '$V + "..."'
+              - pattern: '`...${$V}...`'
+
+  - id: sential-taint-nosql-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Request input is used inside a MongoDB/NoSQL query or update filter. Objects such as
+      {"$ne": null} or a $where string change what the query matches. Cast each value to the
+      expected type (String(), Number()) or validate it with a schema first.
+    metadata:
+      cwe: "CWE-943"
+      category: security
+    mode: taint
+    pattern-sources: *request-sources
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: String(...)
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: $X.toString()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $C.find($F, ...)
+              - pattern: $C.findOne($F, ...)
+              # Mongo-style update(filter, changes): one-argument update(values) is an ORM record update.
+              - pattern: $C.update($F, $CH, ...)
+              - pattern: $C.updateOne($F, ...)
+              - pattern: $C.updateMany($F, ...)
+              - pattern: $C.deleteOne($F, ...)
+              - pattern: $C.deleteMany($F, ...)
+              - pattern: $C.remove($F, ...)
+              - pattern: $C.count($F, ...)
+              - pattern: $C.countDocuments($F, ...)
+              - pattern: $C.findOneAndUpdate($F, ...)
+              - pattern: '{..., $where: $F, ...}'
+          - focus-metavariable: $F
+          # Sequelize-style calls take a { where: ... } options object and bind values: not NoSQL.
+          - metavariable-regex:
+              metavariable: $F
+              regex: '(?s)^(?!\{\s*(where|include|attributes|order)\s*:)'
+
+  - id: sential-taint-open-redirect
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A redirect target is taken from request input. This is an open redirect, used in phishing.
+      Redirect only to relative paths or to hosts in an exact allowlist (compare the parsed host,
+      not a substring).
+    metadata:
+      cwe: "CWE-601"
+      category: security
+    mode: taint
+    pattern-sources: *request-sources
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.redirect($U)
+              - pattern: $RES.redirect($S, $U)
+              - pattern: $RES.location($U)
+          - focus-metavariable: $U
+
+  - id: sential-taint-path-traversal
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Request input is used as a file path. Without resolving the path and checking it stays inside
+      the intended folder, "../" sequences read or write other files.
+    metadata:
+      cwe: "CWE-22"
+      category: security
+    mode: taint
+    pattern-sources: *request-sources
+    pattern-sanitizers:
+      - pattern: $P.basename(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $FS.readFile($F, ...)
+              - pattern: $FS.readFileSync($F, ...)
+              - pattern: $FS.createReadStream($F, ...)
+              - pattern: $FS.writeFile($F, ...)
+              - pattern: $FS.writeFileSync($F, ...)
+              - pattern: $FS.createWriteStream($F, ...)
+              - pattern: $FS.unlink($F, ...)
+              - pattern: $RES.sendFile($F, ...)
+              - pattern: $RES.download($F, ...)
+          - focus-metavariable: $F
+
+  - id: sential-taint-ssrf
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      The server sends an HTTP request to a URL taken from request input (SSRF). An attacker can reach
+      internal services or cloud metadata. Check the destination host against an allowlist.
+    metadata:
+      cwe: "CWE-918"
+      category: security
+    mode: taint
+    pattern-sources: *request-sources
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: fetch($U, ...)
+              - pattern: axios($U, ...)
+              - pattern: axios.$M($U, ...)
+              - pattern: request($U, ...)
+              - pattern: request.$M($U, ...)
+              - pattern: needle.$M($U, ...)
+              - pattern: got($U, ...)
+              - pattern: got.$M($U, ...)
+              - pattern: superagent.$M($U, ...)
+              - pattern: http.get($U, ...)
+              - pattern: http.request($U, ...)
+              - pattern: https.get($U, ...)
+              - pattern: https.request($U, ...)
+          - focus-metavariable: $U
+
+  - id: sential-taint-command-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Request input reaches a shell command. Use execFile/spawn with an argument array and validate
+      the input instead of building a command string.
+    metadata:
+      cwe: "CWE-78"
+      category: security
+    mode: taint
+    pattern-sources: *request-sources
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $CP.exec($C, ...)
+              - pattern: $CP.execSync($C, ...)
+              - pattern: '$CP.spawn($C, ..., {..., shell: true, ...})'
+          - focus-metavariable: $C
+
+  - id: sential-taint-xxe
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      XML from the request is parsed with external entities enabled (noent: true). This allows XXE:
+      reading local files or making server-side requests. Parse with noent: false.
+    metadata:
+      cwe: "CWE-611"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: '$LIB.parseXml($X, {..., noent: true, ...})'
+          - pattern: '$LIB.parseXmlString($X, {..., noent: true, ...})'
+
+  - id: sential-unsafe-yaml-load
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      js-yaml load() on untrusted input. Old js-yaml versions run custom types and allow very large
+      alias expansion (billion laughs). Use load() with { schema: FAILSAFE_SCHEMA } or safeLoad on old
+      versions, and limit input size.
+    metadata:
+      cwe: "CWE-502"
+      category: security
+    mode: taint
+    pattern-sources: *request-sources
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $Y.load($X, ...)
+              - pattern: $Y.loadAll($X, ...)
+          - focus-metavariable: $X
+
+  - id: sential-angular-bypass-sanitizer
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      Angular's built-in XSS sanitizer is switched off for a value that is not a constant
+      (bypassSecurityTrust*). If any part of the value can come from a user or the URL, this is XSS.
+      Bind the value normally, or sanitize it with DomSanitizer.sanitize() first.
+    metadata:
+      cwe: "CWE-79"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $S.bypassSecurityTrustHtml($X)
+          - pattern: $S.bypassSecurityTrustScript($X)
+          - pattern: $S.bypassSecurityTrustUrl($X)
+          - pattern: $S.bypassSecurityTrustResourceUrl($X)
+          - pattern: $S.bypassSecurityTrustStyle($X)
+      - pattern-not: $S.$M("...")
+
+  - id: sential-dom-xss-sink
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >-
+      HTML is written into the page from a variable (innerHTML / outerHTML / document.write /
+      insertAdjacentHTML). If the value contains user or URL data this is DOM XSS. Use textContent,
+      or sanitize the HTML first.
+    metadata:
+      cwe: "CWE-79"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $E.innerHTML = $X
+          - pattern: $E.outerHTML = $X
+          - pattern: document.write($X)
+          - pattern: document.writeln($X)
+          - pattern: $E.insertAdjacentHTML($P, $X)
+      - pattern-not: $E.innerHTML = "..."
+      - pattern-not: $E.outerHTML = "..."
+      - pattern-not: document.write("...")
+      - pattern-not: $E.insertAdjacentHTML($P, "...")
+
+  - id: sential-jwt-without-algorithm-allowlist
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A JWT is verified or decoded without fixing the accepted algorithms. Libraries that trust the
+      token header can be tricked into "none" or HS/RS confusion. Pass { algorithms: ['RS256'] } (or
+      the one algorithm you use) and never use decode() for authentication.
+    metadata:
+      cwe: "CWE-347"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $JWT.verify($T, $K)
+          - pattern: $JWT.verify($T, $K, $CB)
+      - metavariable-pattern:
+          metavariable: $JWT
+          pattern-regex: (?i)^(jwt|jsonwebtoken|jws)$
+      - pattern-not: '$JWT.verify($T, $K, {..., algorithms: $A, ...}, ...)'
+
+  - id: sential-directory-listing
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Directory listing is enabled (serve-index). Anyone can browse and download every file in the
+      folder, including backups and configuration. Serve only named files, or protect the route.
+    metadata:
+      cwe: "CWE-548"
+      category: security
+    pattern-either:
+      - pattern: $APP.use($PATH, serveIndex(...))
+      - pattern: $APP.use($PATH, serveIndex(...), ...)
+      - pattern: $APP.use($PATH, ..., serveIndex(...))
+
+  - id: sential-cors-any-origin
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      CORS is enabled for every origin. Any website can call this API from a visitor's browser.
+      Restrict origin to the front-end hosts that need it.
+    metadata:
+      cwe: "CWE-942"
+      category: security
+    pattern-either:
+      - pattern: $APP.use(cors())
+      - pattern: $APP.options("*", cors())
+      - pattern: '$APP.use(cors({..., origin: "*", ...}))'

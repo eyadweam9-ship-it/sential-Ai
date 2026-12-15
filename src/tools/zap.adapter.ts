@@ -69,9 +69,19 @@ export class ZapAdapter implements SecurityToolAdapter {
     // Feed every page the shared crawl found into ZAP's requestor so its passive scanner inspects
     // them even when ZAP's own spider cannot reach them (single-page-app routes, API endpoints).
     const extra = (input.discoveredUrls || []).filter((u) => /^https?:\/\//i.test(u)).slice(0, 300);
-    const requestorRequests = extra.length
-      ? '\n' + extra.map((u) => `      - url: ${JSON.stringify(u)}\n        method: "GET"`).join('\n')
-      : ' []';
+    const lines = extra.map((u) => `      - url: ${JSON.stringify(u)}\n        method: "GET"`);
+    // Sign-in calls a single-page app makes with a JSON body (found in its scripts). Sending one sample
+    // request gives the active scan named parameters to test; without it ZAP never sees the body.
+    // Only where active testing is allowed, and only sign-in calls, which change no data.
+    if (active) {
+      const logins = (input.discoveredRequests || [])
+        .filter((r) => r.method === 'POST' && /^https?:\/\//i.test(r.url) && /(?:login|signin|sign-in|authenticate)(?:[/?]|$)/i.test(r.url))
+        .slice(0, 5);
+      for (const r of logins) {
+        lines.push(`      - url: ${JSON.stringify(r.url)}\n        method: "POST"\n        headers:\n          - "Content-Type: application/json"\n        data: ${JSON.stringify(JSON.stringify({ email: 'scanner@example.test', password: 'Sample-Passw0rd' }))}`);
+      }
+    }
+    const requestorRequests = lines.length ? '\n' + lines.join('\n') : ' []';
 
     const activeJob = active
       ? `  - type: activeScan
