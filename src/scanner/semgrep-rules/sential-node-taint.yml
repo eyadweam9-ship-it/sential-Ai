@@ -324,3 +324,147 @@ rules:
       - pattern: $APP.use(cors())
       - pattern: $APP.options("*", cors())
       - pattern: '$APP.use(cors({..., origin: "*", ...}))'
+
+  - id: sential-vm-used-as-sandbox
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Code runs in Node's vm module with data placed in its context. Node's documentation states that vm
+      is not a security boundary: code or data an attacker controls can escape it or exhaust the process
+      (remote code execution or denial of service). Do not evaluate untrusted input; parse it instead.
+    metadata:
+      cwe: "CWE-94"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: vm.runInContext($CODE, $CTX, ...)
+          - pattern: vm.runInNewContext($CODE, $CTX, ...)
+
+  - id: sential-xml-external-entities-enabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      An XML parser is configured to substitute entities or load external DTDs (XXE). An uploaded or posted
+      document can then read local files, reach internal hosts or exhaust memory. Leave these options off.
+    metadata:
+      cwe: "CWE-611"
+      category: security
+    pattern-either:
+      - pattern: $P.XML_PARSE_NOENT
+      - pattern: $P.XML_PARSE_DTDLOAD
+      - pattern: '$L.$F($X, {..., noent: true, ...})'
+      - pattern: '$L.$F($X, {..., dtdload: true, ...})'
+      - pattern: '$L.$F($X, {..., replaceEntities: true, ...})'
+
+  - id: sential-zip-slip
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A file name taken from inside an archive is used in a path that is written to (Zip Slip). An entry
+      called "../../x" overwrites files outside the target folder. Resolve the path and check that it starts
+      with the destination folder before writing.
+    metadata:
+      cwe: "CWE-22"
+      category: security
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-inside: |
+              for (const $ENTRY of $ARCHIVE) { ... }
+          - pattern-either:
+              - pattern: $ENTRY.path
+              - pattern: $ENTRY.entryName
+              - pattern: $ENTRY.fileName
+      - patterns:
+          - pattern-inside: $S.on("entry", ($ENTRY) => { ... })
+          - pattern-either:
+              - pattern: $ENTRY.path
+              - pattern: $ENTRY.fileName
+    pattern-sanitizers:
+      - pattern: $P.basename(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $FS.createWriteStream($F, ...)
+              - pattern: $FS.writeFile($F, ...)
+              - pattern: $FS.writeFileSync($F, ...)
+          - focus-metavariable: $F
+
+  - id: sential-upload-without-type-check
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      multer accepts file uploads without a fileFilter, so any file type is accepted (unrestricted file
+      upload). Add a fileFilter that checks type and extension, and a size limit.
+    metadata:
+      cwe: "CWE-434"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: multer()
+          - pattern: 'multer({...})'
+      - pattern-not: 'multer({..., fileFilter: $F, ...})'
+
+  - id: sential-jsonp-response
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      The response is sent as JSONP, which any website can load with a script tag and read with the
+      visitor's cookies. Personal data sent this way leaks across origins. Use JSON with a strict CORS policy.
+    metadata:
+      cwe: "CWE-346"
+      category: security
+    pattern: $RES.jsonp(...)
+
+  - id: sential-hardcoded-password
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A password is written into the source code. In front-end code every visitor can read it; in server code
+      everyone with repository access can. Remove it and rotate the credential.
+    metadata:
+      cwe: "CWE-798"
+      category: security
+    patterns:
+      - pattern-either:
+          - pattern: $NAME = "$VALUE"
+          - pattern: const $NAME = "$VALUE"
+          - pattern: |
+              class $C { ... $NAME = "$VALUE"; ... }
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i)^(this\.)?\w*(password|passwd|passphrase)$
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: ^(?=.*[A-Za-z0-9])[^\s]{6,}$
+      - focus-metavariable: $VALUE
+
+  - id: sential-record-by-id-without-owner
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A record is looked up by an id from the request, and the query has no owner condition. Unless it is
+      checked elsewhere, any logged-in user can read other users' records by changing the id (IDOR). Add the
+      current user's id to the query, or compare the owner after loading.
+    metadata:
+      cwe: "CWE-639"
+      category: security
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.params
+              - pattern: $REQ.query
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: ^(req|request)$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: '$M.findOne({..., where: $W, ...})'
+              - pattern: $M.findByPk($W, ...)
+              - pattern: $M.findById($W, ...)
+          - focus-metavariable: $W
+          - metavariable-regex:
+              metavariable: $W
+              regex: '(?is)^(?!.*(user|owner|customer|account|email)).*$'

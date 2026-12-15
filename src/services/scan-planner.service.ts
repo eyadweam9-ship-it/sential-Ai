@@ -44,6 +44,10 @@ export async function planScanExecution(options: {
     plannedTasks.push({ toolName: 'WPSCAN', status: 'PENDING' });
     plannedTasks.push({ toolName: 'WHATWEB', status: 'PENDING' });
     plannedTasks.push({ toolName: 'TESTSSL', status: 'PENDING' });
+    // Attack-payload and brute-force tools; each adapter skips itself on PRODUCTION targets.
+    plannedTasks.push({ toolName: 'SQLMAP', status: 'PENDING' });
+    plannedTasks.push({ toolName: 'DALFOX', status: 'PENDING' });
+    plannedTasks.push({ toolName: 'FFUF', status: 'PENDING' });
   }
 
   // Source Code, Secret, Dependency, and IaC tools (Applicable to code repositories and hybrid targets)

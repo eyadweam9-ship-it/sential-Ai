@@ -1460,7 +1460,7 @@ scanRouter.delete('/:id', optionalAuth, async (req: Request, res: Response): Pro
 /**
  * GET /api/findings/list
  */
-const DYNAMIC_TOOLS = ['OWASP_ZAP', 'NUCLEI', 'WPSCAN', 'WHATWEB', 'TESTSSL'];
+const DYNAMIC_TOOLS = ['OWASP_ZAP', 'NUCLEI', 'WPSCAN', 'WHATWEB', 'TESTSSL', 'SQLMAP', 'DALFOX', 'FFUF'];
 
 /**
  * A human label for a scan target that never exposes the server's disk layout:

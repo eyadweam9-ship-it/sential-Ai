@@ -317,3 +317,124 @@ test('nuclei: only the target plus a few distinct directories get a full templat
     'http://h/rest/x?q=1', 'http://other/admin', 'http://h/a', 'http://h/b', 'http://h/c'];
   assert.deepEqual(a.directoryTargets('http://h/', urls, 4), ['http://h/api/', 'http://h/rest/', 'http://h/ftp/', 'http://h/a/']);
 });
+
+test('sqlmap: picks one target per path and parameter set, sign-in calls as JSON POSTs', async () => {
+  const { SqlmapAdapter } = await import('../src/tools/sqlmap.adapter');
+  const a = new SqlmapAdapter();
+  const targets = a.pickTargets('http://h/', [
+    'http://h/rest/products/search?q=', 'http://h/rest/products/search?q=apple', 'http://h/a.js?v=1',
+    'http://other/x?id=1', 'http://h/redirect?to=https://x.test/', 'http://h/page',
+  ], [{ url: 'http://h/rest/user/login', method: 'POST' }, { url: 'http://h/api/Feedbacks', method: 'POST' }], 10);
+  assert.deepEqual(targets.map((t) => t.url), ['http://h/rest/user/login', 'http://h/rest/products/search?q=1', 'http://h/redirect?to=https://x.test/']);
+  assert.ok(targets[0].data && JSON.parse(targets[0].data).email);
+});
+
+test('sqlmap: parses injectable parameters from its log', async () => {
+  const { SqlmapAdapter } = await import('../src/tools/sqlmap.adapter');
+  const log = [
+    'sqlmap identified the following injection point(s) with a total of 152 HTTP(s) requests:', '---',
+    'Parameter: q (GET)', '    Type: boolean-based blind', '    Title: AND boolean-based blind - WHERE or HAVING clause',
+    "    Payload: q=apple%' AND 5928=5928 AND 'VYvM%'='VYvM", '---', 'back-end DBMS: SQLite', '',
+    'sqlmap identified the following injection point(s) with a total of 608 HTTP(s) requests:', '---',
+    'Parameter: JSON email ((custom) POST)', '    Type: boolean-based blind', '    Title: SQLite AND boolean-based blind - WHERE or HAVING clause (JSON)',
+    '    Payload: {"email":"x\' AND 1=1-- a"}', '---',
+  ].join('\n');
+  const f = SqlmapAdapter.parseLog(log, { url: 'http://h/x' });
+  assert.deepEqual(f.map((x) => x.title), ['SQL injection in parameter "q"', 'SQL injection in parameter "JSON email"']);
+  assert.equal(f[0].confidence, 'CONFIRMED');
+  assert.equal(f[0].cwe, 'CWE-89');
+  assert.match(f[1].evidenceSummary, /\(custom\) POST/);
+  assert.equal(SqlmapAdapter.parseLog('nothing found', { url: 'http://h/x' }).length, 0);
+  // Giving up because the server went quiet is not the same as "not injectable".
+  assert.equal(SqlmapAdapter.lostConnection('[04:00:00] [CRITICAL] connection timed out to the target URL'), true);
+  assert.equal(SqlmapAdapter.lostConnection('[CRITICAL] connection timed out to the target URL. sqlmap is going to retry the request(s)\n[CRITICAL] all tested parameters do not appear to be injectable.'), false);
+});
+
+test('dalfox: keeps verified and reflected findings only, once per parameter', async () => {
+  const { DalfoxAdapter } = await import('../src/tools/dalfox.adapter');
+  const doc = { findings: [
+    { type: 'V', method: 'GET', param: 'q', data: 'http://h/search?q=%3Csvg%3E', payload: '<svg onload=alert(1)>', severity: 'High', cwe: 'CWE-79', inject_type: 'inHTML' },
+    { type: 'V', method: 'GET', param: 'q', data: 'http://h/search?q=%3Cimg%3E', payload: '<img>', severity: 'High' },
+    { type: 'A', method: 'GET', param: 'x', data: 'http://h/a?x=1' },
+    { type: 'R', method: 'GET', param: 'id', data: 'http://h/p?id=1', severity: 'Medium' },
+  ] };
+  const f = DalfoxAdapter.parseReport(doc);
+  assert.equal(f.length, 2);
+  assert.equal(f[0].confidence, 'CONFIRMED');
+  assert.equal(f[1].verificationStatus, 'NEEDS_REVIEW');
+});
+
+test('ffuf: classifies listings and metrics as confirmed, folds letter case', async () => {
+  const { FfufAdapter } = await import('../src/tools/ffuf.adapter');
+  assert.equal(FfufAdapter.uniqueHits([
+    { url: 'http://h/ftp', status: 200, length: 1 }, { url: 'http://h/FTP', status: 200, length: 1 }, { url: 'http://h/media', status: 301, length: 1 },
+  ]).length, 2);
+  const listing = FfufAdapter.judge('http://h/ftp', 'ftp', 200, 'text/html', '<title>listing directory /ftp</title><ul id="files"><li><a href="/ftp/backup.bak">backup.bak</a></li></ul>');
+  assert.equal(listing?.cwe, 'CWE-548');
+  assert.equal(listing?.confidence, 'CONFIRMED');
+  assert.equal(FfufAdapter.judge('http://h/metrics', 'metrics', 200, 'text/plain', '# HELP up 1\nup 1')?.sourceRuleId, 'ffuf:metrics-exposed');
+  assert.equal(FfufAdapter.judge('http://h/admin', 'admin', 403, 'text/html', '')?.confidence, 'POTENTIAL');
+  assert.equal(FfufAdapter.judge('http://h/media', 'media', 200, 'text/html', '<html>shop</html>'), null);
+});
+
+test('deep code reasoning: Gemini review picks request-handling files, not tests', async () => {
+  const fs = await import('fs');
+  const os = await import('os');
+  const path = await import('path');
+  const { AIReasoningService } = await import('../src/services/ai-reasoning.service');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sential-rc-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'routes'));
+    fs.mkdirSync(path.join(dir, 'test'));
+    const route = path.join(dir, 'routes', 'orders.js');
+    const spec = path.join(dir, 'test', 'orders.js');
+    const util = path.join(dir, 'util.js');
+    fs.writeFileSync(route, "router.get('/orders/:id', (req, res) => db.find(req.params.id))\n");
+    fs.writeFileSync(spec, "router.get('/orders/:id', (req, res) => db.find(req.params.id))\n");
+    fs.writeFileSync(util, 'export const add = (a, b) => a + b\n');
+    assert.deepEqual(AIReasoningService.reviewCandidates(dir, [route, spec, util]), [route]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a wsl.exe failure (-1) is stored as a signed code and told apart from a scanner failure', async () => {
+  const { signedExitCode } = await import('../src/scanner/process-runner');
+  const { wslItselfFailed } = await import('../src/scanner/wsl');
+  assert.equal(signedExitCode(4294967295), -1);
+  assert.equal(signedExitCode(2), 2);
+  assert.equal(signedExitCode(null), null);
+  const base = { stdout: '', stderr: '', timedOut: false, cancelled: false, durationMs: 1 };
+  assert.equal(wslItselfFailed({ ...base, exitCode: -1 }), true);
+  assert.equal(wslItselfFailed({ ...base, exitCode: 2 }), false);
+  assert.equal(wslItselfFailed({ ...base, exitCode: -1, timedOut: true }), false);
+});
+
+test('a live-tool-confirmed SQLi (payload evidence, no source file) is not dropped as a false positive', async () => {
+  const { validateFindingEvidence } = await import('../src/services/evidence-validator.service');
+  const sqlmap = {
+    title: 'SQL injection in parameter "q"', severity: 'CRITICAL', confidence: 'CONFIRMED', verificationStatus: 'VERIFIED',
+    category: 'INJECTION', cwe: 'CWE-89', targetUrl: 'http://127.0.0.1:3000/rest/products/search?q=1',
+    rawSnippet: 'GET http://127.0.0.1:3000/rest/products/search?q=1\nPayload: q=1%\' AND 6697=6697 AND \'x\'=\'x',
+  };
+  const v = validateFindingEvidence(sqlmap);
+  assert.equal(v.verdict, 'VALID');
+  assert.equal(v.status, 'CONFIRMED');
+  // A SAST finding (has a source file) with the same thin snippet still goes through the heuristics and is dropped.
+  const sast = { ...sqlmap, confidence: 'POTENTIAL', verificationStatus: 'NEEDS_REVIEW', targetUrl: undefined, filePath: 'routes/x.ts', rawSnippet: 'const q = req.query.q' };
+  assert.equal(validateFindingEvidence(sast).verdict, 'DROP_FALSE_POSITIVE');
+});
+
+test('semgrep: a native run blocked by Windows (no output file) falls back to WSL, not FAILED', async () => {
+  const { nativeBlockReason } = await import('../src/tools/semgrep.adapter');
+  const base = { stdout: '', stderr: '', timedOut: false, cancelled: false, durationMs: 1 };
+  // A real run always writes its --output file: output present => usable, no fallback.
+  assert.equal(nativeBlockReason({ ...base, exitCode: 0 }, true), '');
+  // Spawn blocked outright (Smart App Control / antivirus): spawn UNKNOWN.
+  assert.match(nativeBlockReason({ ...base, exitCode: null, startError: 'spawn UNKNOWN' }, false), /spawn UNKNOWN/);
+  // The launcher started, hit the engine-level block, and named it.
+  assert.match(nativeBlockReason({ ...base, exitCode: 1, stderr: 'PermissionError: [WinError 4551]' }, false), /4551/);
+  // The exact production bug: the console-script stub exits -1 with empty stderr and no output file.
+  // Previously this fell through every guard and the task was reported FAILED; now it triggers WSL.
+  assert.notEqual(nativeBlockReason({ ...base, exitCode: -1 }, false), '');
+});

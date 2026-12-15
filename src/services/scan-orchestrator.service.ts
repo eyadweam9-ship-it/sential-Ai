@@ -259,7 +259,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
 
     // In Development Mode: Enforce strict bypassing of link/URL DAST tools
     if (isDev) {
-      const dastTools = ['OWASP_ZAP', 'NUCLEI', 'WPSCAN', 'WHATWEB', 'TESTSSL'];
+      const dastTools = ['OWASP_ZAP', 'NUCLEI', 'WPSCAN', 'WHATWEB', 'TESTSSL', 'SQLMAP', 'DALFOX', 'FFUF'];
       await prisma.scanTask.updateMany({
         where: {
           scanId,
@@ -669,8 +669,16 @@ export async function orchestrateScan(scanId: number): Promise<void> {
       const phases = [
         ['OWASP_ZAP', 'NUCLEI'],
         ['WPSCAN', 'WHATWEB', 'TESTSSL'],
-        ['SEMGREP', 'CODEQL', 'GITLEAKS'],
-        ['TRIVY', 'OSV_SCANNER', 'CHECKOV', 'NPM_AUDIT'],
+        // One at a time: run together, these three can overload a small target, and sqlmap then gives
+        // up on parameters it would otherwise have proved injectable.
+        ['SQLMAP'],
+        ['DALFOX'],
+        ['FFUF'],
+        // Semgrep and CodeQL are both heavy and both run inside WSL1; launching them together
+        // overruns its memory and wsl.exe aborts one of them (exit -1). Keep them one at a time.
+        ['SEMGREP'],
+        ['CODEQL'],
+        ['GITLEAKS', 'TRIVY', 'OSV_SCANNER', 'CHECKOV', 'NPM_AUDIT'],
       ];
 
       let currentProg = 20;
@@ -684,7 +692,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
             `Running ${group.join(', ')} inspection on ${target.url}...`
           );
           await Promise.all(activeGroup.map(t => executeTool(t.toolName)));
-          currentProg += 18;
+          currentProg += Math.floor(70 / phases.length);
           await sleep(1500);
         }
       }

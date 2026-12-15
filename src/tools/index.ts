@@ -11,6 +11,9 @@ import { NpmAuditAdapter } from './npm-audit.adapter';
 import { WpscanAdapter } from './wpscan.adapter';
 import { WhatwebAdapter } from './whatweb.adapter';
 import { TestsslAdapter } from './testssl.adapter';
+import { SqlmapAdapter } from './sqlmap.adapter';
+import { DalfoxAdapter } from './dalfox.adapter';
+import { FfufAdapter } from './ffuf.adapter';
 
 export * from './security-tool.interface';
 export * from './zap.adapter';
@@ -25,6 +28,9 @@ export * from './npm-audit.adapter';
 export * from './wpscan.adapter';
 export * from './whatweb.adapter';
 export * from './testssl.adapter';
+export * from './sqlmap.adapter';
+export * from './dalfox.adapter';
+export * from './ffuf.adapter';
 
 export const TOOL_ADAPTERS: Record<string, SecurityToolAdapter> = {
   OWASP_ZAP: new ZapAdapter(),
@@ -32,6 +38,9 @@ export const TOOL_ADAPTERS: Record<string, SecurityToolAdapter> = {
   WPSCAN: new WpscanAdapter(),
   WHATWEB: new WhatwebAdapter(),
   TESTSSL: new TestsslAdapter(),
+  SQLMAP: new SqlmapAdapter(),
+  DALFOX: new DalfoxAdapter(),
+  FFUF: new FfufAdapter(),
   SEMGREP: new SemgrepAdapter(),
   CODEQL: new CodeqlAdapter(),
   GITLEAKS: new GitleaksAdapter(),

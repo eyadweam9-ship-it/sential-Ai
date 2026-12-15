@@ -32,13 +32,23 @@ export function fromWslPath(p: string): string {
 }
 
 /** Runs `program args...` inside the WSL distro. Env vars are passed through `env` so they reach Linux. */
-export function runInWsl(program: string, args: string[], env: Record<string, string>, options: ProcessOptions): Promise<ProcessResult> {
+export async function runInWsl(program: string, args: string[], env: Record<string, string>, options: ProcessOptions): Promise<ProcessResult> {
   const envArgs = Object.entries(env).map(([k, v]) => `${k}=${v}`);
   // `-e` execs directly (no Linux shell), so paths with spaces such as "/mnt/d/Sential AI" stay one argument.
-  return runProcess(wslExe(), ['-d', WSL_DISTRO, '-u', 'root', '-e', 'env', ...envArgs, program, ...args], {
+  const run = () => runProcess(wslExe(), ['-d', WSL_DISTRO, '-u', 'root', '-e', 'env', ...envArgs, program, ...args], {
     ...options,
     env: {},
   });
+  const first = await run();
+  if (!wslItselfFailed(first)) return first;
+  console.warn(`[WSL] wsl.exe failed while running ${program}; trying once more.`);
+  await new Promise((res) => setTimeout(res, 3000));
+  return run();
+}
+
+/** Linux programs exit with 0-255, so -1 means wsl.exe broke, not the scanner. */
+export function wslItselfFailed(r: ProcessResult): boolean {
+  return !r.startError && !r.timedOut && !r.cancelled && r.exitCode === -1;
 }
 
 const toolCache = new Set<string>();

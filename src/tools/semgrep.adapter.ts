@@ -7,6 +7,23 @@ import { runInWsl, wslHasTool, toWslPath, fromWslPath, WSL_DISTRO } from '../sca
 import { resultsDir, notInstalled, skipped, ok, failed, hasSource } from '../scanner/adapter-helpers';
 
 /**
+ * Decides whether a native (Windows) Semgrep run is usable, or the OS blocked it and the caller must
+ * fall back to the Linux build in WSL. A successful run always writes its --output file, so no output
+ * file means the launcher was blocked: Windows Application Control reports WinError 4551, but on this
+ * setup the console-script stub can also just exit abnormally (observed: exit code -1 / 4294967295
+ * with empty stderr) — both must trigger the WSL fallback rather than a FAILED task. Returns the
+ * reason to record, or '' when the native result is usable.
+ */
+export function nativeBlockReason(run: ProcessResult, outputExists: boolean): string {
+  if (run.startError) return lastLines(run.startError) || run.startError;
+  if (outputExists) return '';
+  if (/WinError 4551|Application Control policy/i.test(`${run.stderr || ''}${run.stdout || ''}`)) {
+    return 'Windows Application Control blocked the Semgrep engine (WinError 4551)';
+  }
+  return `the native Semgrep launcher exited with code ${run.exitCode} without producing results (likely blocked by Windows Smart App Control)`;
+}
+
+/**
  * Runs the real Semgrep engine (AST + dataflow) over uploaded source using only our bundled rule
  * pack (src/scanner/semgrep-rules), so a scan works fully offline and its results do not change with
  * the public registry. The analysis is Semgrep's; we only read its JSON.
@@ -23,7 +40,13 @@ export class SemgrepAdapter implements SecurityToolAdapter {
   }
 
   private scanArgs(rulesDir: string, outPath: string, sourcePath: string): string[] {
-    return ['scan', '--config', rulesDir, '--json', '--output', outPath, '--quiet', '--no-git-ignore', '--timeout', '30', '--max-target-bytes', '2000000', '--disable-version-check', '--metrics', 'off', sourcePath];
+    // `--jobs 1` and `--max-memory` keep the peak footprint near ~350 MB. The default is one worker
+    // per CPU core, each holding its own copy of the parsed ASTs, so on a many-core host the memory
+    // multiplies and the Linux OOM killer (under WSL1, which shares the host RAM with the server and
+    // the scan target) kills the engine mid-run — wsl.exe then returns -1 and the scan reports FAILED.
+    // Single-threaded is ~30% slower but survives; the memory cap makes any single heavy rule skip a
+    // target instead of ballooning.
+    return ['scan', '--config', rulesDir, '--json', '--output', outPath, '--quiet', '--no-git-ignore', '--timeout', '30', '--max-target-bytes', '2000000', '--jobs', '1', '--max-memory', '1500', '--disable-version-check', '--metrics', 'off', sourcePath];
   }
 
   async run(input: ToolInput): Promise<ToolExecutionResult> {
@@ -41,14 +64,8 @@ export class SemgrepAdapter implements SecurityToolAdapter {
     if (bin) {
       run = await runProcess(bin, this.scanArgs(this.rulesDir, outPath, input.sourcePath),
         { timeoutMs, env: { SEMGREP_SEND_METRICS: 'off', HOME: dir, PYTHONUTF8: '1' } });
-      // The binary exists, so a start error means the OS blocked it (Smart App Control / antivirus).
-      if (run.startError) { blockedReason = lastLines(run.startError) || run.startError; run = null; }
-      // The Python launcher can start and then have its own engine blocked (WinError 4551 /
-      // "Application Control policy"): that is the same block, one process later.
-      else if (!fs.existsSync(outPath) && /WinError 4551|Application Control policy/i.test(`${run.stderr || ''}${run.stdout || ''}`)) {
-        blockedReason = 'Windows Application Control blocked the Semgrep engine (WinError 4551)';
-        run = null;
-      }
+      const reason = nativeBlockReason(run, fs.existsSync(outPath));
+      if (reason) { blockedReason = reason; run = null; }
     }
 
     // Native Semgrep missing or blocked by Windows: run the Linux build inside WSL instead.

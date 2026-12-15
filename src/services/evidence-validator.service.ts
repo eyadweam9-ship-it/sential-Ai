@@ -16,6 +16,11 @@ export interface FindingValidationResult {
  * Evaluates raw finding claims against technical code evidence, AST context, and syntax validity.
  * Distinguishes Confirmed vulnerabilities from Potential and Informational configuration baselines.
  */
+/** True when the scanning tool itself proved the finding (its own CONFIRMED/VERIFIED verdict). */
+function toolConfirmed(finding: RawToolFinding): boolean {
+  return finding.confidence === 'CONFIRMED' || finding.verificationStatus === 'VERIFIED';
+}
+
 export function validateFindingEvidence(finding: RawToolFinding): FindingValidationResult {
   const cwe = (finding.cwe || '').toUpperCase();
   const category = (finding.category || '').toUpperCase();
@@ -23,6 +28,26 @@ export function validateFindingEvidence(finding: RawToolFinding): FindingValidat
   const snippet = (finding.rawSnippet || '').trim();
   const snippetLower = snippet.toLowerCase();
   const filePath = (finding.filePath || '').toLowerCase();
+
+  // -------------------------------------------------------------------------
+  // 0a. Live-exploitation evidence bypass
+  // -------------------------------------------------------------------------
+  // Dynamic tools (sqlmap, Dalfox, Nuclei, ZAP active) prove a vulnerability by sending a payload and
+  // observing the app's response. Their evidence is an HTTP request/payload, NOT a source snippet, so
+  // the source-code heuristics below (which look for "SELECT ... FROM", a db.query() sink, innerHTML,
+  // etc.) would wrongly discard them. When such a tool has marked the finding proven, trust it: the
+  // runtime observation is stronger evidence than any static pattern. Scoped to findings with no source
+  // file (a live target only), so SAST false-positive filtering is untouched.
+  if (!finding.filePath && finding.targetUrl && toolConfirmed(finding)) {
+    return {
+      verdict: 'VALID',
+      confidence: 'CONFIRMED',
+      verificationStatus: 'VERIFIED',
+      status: 'CONFIRMED',
+      adjustedSeverity: (finding.severity as any) || 'HIGH',
+      reason: 'Confirmed by a live-exploitation tool: the payload was sent and the response matched the vulnerability signature.',
+    };
+  }
 
   // -------------------------------------------------------------------------
   // 0. Non-Executable Documentation & Data File Protection

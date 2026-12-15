@@ -80,12 +80,23 @@ export class AIReasoningService {
     }
 
     // Stage 2B: Local or Remote LLM Review Layer (if configured)
-    if (ENV.OPENAI_API_KEY || ENV.GEMINI_API_KEY || process.env.LOCAL_LLM_URL) {
+    if (process.env.LOCAL_LLM_URL) {
       try {
         const llmFindings = await this.queryLLMSecurityAuditor(candidateBlocks.slice(0, 5));
         findings.push(...llmFindings);
       } catch (llmErr) {
         console.warn('[AIReasoningService] LLM query notice:', (llmErr as Error).message);
+      }
+    }
+
+    // Stage 3: Gemini reviews whole request-handling files for authorization and logic flaws that
+    // pattern tools cannot express. Every finding stays NEEDS_REVIEW, and is dropped unless the line
+    // it points at really contains the code the model quoted.
+    if ((ENV as any).GEMINI_API_KEY) {
+      try {
+        findings.push(...await this.geminiFileReview(targetDir, files));
+      } catch (llmErr) {
+        console.warn('[AIReasoningService] Gemini review notice:', (llmErr as Error).message);
       }
     }
 
@@ -528,64 +539,102 @@ Return a JSON array of findings with keys: title, severity (CRITICAL/HIGH/MEDIUM
       }
     }
 
-    // Google Gemini Pro / Flash Cloud Security Auditor
-    const geminiKey = process.env.GEMINI_API_KEY || (typeof ENV !== 'undefined' ? (ENV as any).GEMINI_API_KEY : null);
-    if (geminiKey) {
-      for (const block of blocks.slice(0, 5)) {
-        try {
-          const prompt = `You are an elite Application Security Auditor. Analyze this source code block for deep security flaws (BOLA/IDOR, Race Conditions, Unescaped NoSQL filters, dangerous DOM sinks, second-order dataflow injection).
+    return findings;
+  }
 
-File: ${block.relPath}
-Code:
-\`\`\`javascript
-${block.codeSnippet}
-\`\`\`
+  /** Files that handle requests or decide access: server routes/controllers/middleware and client routing. */
+  static reviewCandidates(targetDir: string, files: string[], max = 40): string[] {
+    const scored: Array<{ file: string; score: number }> = [];
+    for (const file of files) {
+      const rel = path.relative(targetDir, file).replace(/\\/g, '/');
+      if (/(^|\/)(test|tests|__tests__|spec|e2e|cypress|dist|build|vendor|node_modules)\//i.test(rel) || /\.(spec|test)\.[jt]sx?$/i.test(rel)) continue;
+      let content = '';
+      try { content = fs.readFileSync(file, 'utf8'); } catch { continue; }
+      if (content.length > 120_000 || this.looksMinified(content)) continue;
+      let score = 0;
+      if (/(^|\/)(routes?|controllers?|handlers?|api|middlewares?|auth)\//i.test(rel)) score += 3;
+      if (/\b(app|router)\.(get|post|put|patch|delete|use|all)\s*\(/.test(content)) score += 2;
+      if (/\b(req|request)\.(body|params|query|cookies|headers)\b/.test(content)) score += 2;
+      if (/\bcanActivate\b|\bRoutes\s*=|path:\s*['"]/.test(content)) score += 2;
+      if (/\b(authorize|isAuthorized|role|isAdmin|owner|userId|UserId|jwt|token|session|password)\b/.test(content)) score += 1;
+      if (score >= 3) scored.push({ file, score });
+    }
+    return scored.sort((a, b) => b.score - a.score).slice(0, max).map((s) => s.file);
+  }
 
-Return strictly a valid JSON array of objects with keys:
-- title: string
-- severity: "CRITICAL" | "HIGH" | "MEDIUM"
-- cwe: string (e.g. "CWE-89")
-- evidenceSummary: string
-- remediation: string
+  private static lastGeminiCall = 0;
 
-If no real vulnerability is present, return [].`;
+  /** One Gemini call, at least 4.5 s after the previous one (stays under 15 requests a minute). */
+  private static async pacedGemini(prompt: string) {
+    const gap = 4_500 - (Date.now() - this.lastGeminiCall);
+    if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+    this.lastGeminiCall = Date.now();
+    return geminiGenerate([{ parts: [{ text: prompt }] }], { temperature: 0, responseMimeType: 'application/json' }, 60_000);
+  }
 
-          const result = await geminiGenerate([{ parts: [{ text: prompt }] }], { temperature: 0.1, responseMimeType: 'application/json' }, 30_000);
-          if (!result.ok) {
-            console.warn(`[AIReasoning] Gemini (${result.model}) unavailable: ${result.message}`);
-            break;
-          }
-          {
-            const text = result.text;
-            if (text) {
-              const parsed = JSON.parse(text);
-              if (Array.isArray(parsed)) {
-                for (const item of parsed) {
-                  if (item.title && item.severity) {
-                    findings.push({
-                      title: item.title,
-                      severity: item.severity,
-                      confidence: 'HIGH',
-                      verificationStatus: 'NEEDS_REVIEW', // a model's opinion, not a proven result
-                      category: 'AI_REASONING_DISCOVERY',
-                      sourceRuleId: 'gemini-llm.audit.discovery',
-                      filePath: block.relPath,
-                      lineStart: block.lineStart,
-                      lineEnd: block.lineEnd,
-                      evidenceSummary: item.evidenceSummary || 'Identified via Gemini LLM security reasoning layer.',
-                      rawSnippet: block.codeSnippet.split('\n').slice(0, 6).join('\n'),
-                      remediation: item.remediation || 'Apply standard OWASP secure coding best practices.',
-                      cwe: item.cwe || 'CWE-20',
-                    });
-                  }
-                }
-              }
-            }
-          }
-        } catch {}
+  private static async geminiFileReview(targetDir: string, files: string[]): Promise<RawToolFinding[]> {
+    const findings: RawToolFinding[] = [];
+    const candidates = this.reviewCandidates(targetDir, files);
+    const budgetEnds = Date.now() + 15 * 60_000;
+    for (const file of candidates) {
+      if (Date.now() > budgetEnds) break;
+      const rel = path.relative(targetDir, file).replace(/\\/g, '/');
+      let lines: string[];
+      try { lines = fs.readFileSync(file, 'utf8').split(/\r?\n/); } catch { continue; }
+      // Long files are reviewed in 400-line windows so each answer can cite exact line numbers.
+      for (let start = 0; start < Math.min(lines.length, 1600); start += 400) {
+        const numbered = lines.slice(start, start + 400).map((l, i) => `${start + i + 1}| ${l}`).join('\n');
+        const prompt = `You are reviewing one file of a web application for security flaws that automated pattern scanners miss.
+Focus on: missing or bypassable authentication/authorization (routes, middleware, client route guards), IDOR / acting on another user's data, mass assignment, privilege escalation, business-logic abuse (negative quantities, coupon or price tampering, replay), insecure password storage, weak redirect or URL allowlists, unsafe use of user input in code/queries/templates, and prompt injection into LLM calls.
+Report only concrete problems visible in this code. Do not report style issues, missing tests, or anything you would have to guess about other files.
+
+File: ${rel}
+Lines are prefixed with their number:
+${numbered}
+
+Answer with a JSON array (empty if nothing is wrong). Each item:
+{"line": <number of the most relevant line>, "code": "<that line's code, copied exactly>", "title": "<short title>", "severity": "HIGH"|"MEDIUM"|"LOW", "cwe": "CWE-<n>", "explanation": "<one or two sentences: what an attacker does and why the code allows it>", "fix": "<one sentence>"}`;
+        // The free Gemini tier allows ~15 requests a minute: pace the calls, and on a 429 wait for the
+        // time Google asks for, then retry (a few times at most) instead of giving up on the review.
+        let result = await this.pacedGemini(prompt);
+        for (let attempt = 0; !result.ok && result.status === 429 && attempt < 4 && Date.now() < budgetEnds; attempt++) {
+          const wait = Math.min(65, Math.max(5, Number((result.message.match(/retry in ([\d.]+)s/i) || [])[1]) || 30));
+          await new Promise((r) => setTimeout(r, wait * 1000));
+          result = await this.pacedGemini(prompt);
+        }
+        if (!result.ok) {
+          console.warn(`[AIReasoning] Gemini review stopped (${result.model}): ${result.message.split('\n')[0].slice(0, 200)}`);
+          return findings;
+        }
+        let items: any[] = [];
+        try { items = JSON.parse(result.text); } catch { continue; }
+        if (!Array.isArray(items)) continue;
+        for (const item of items.slice(0, 10)) {
+          const line = Number(item?.line);
+          if (!Number.isInteger(line) || line < 1 || line > lines.length || !item.title) continue;
+          // Grounding check: the quoted code must be on (or right next to) the cited line.
+          const quoted = String(item.code || '').trim();
+          const near = lines.slice(Math.max(0, line - 3), line + 2).join('\n');
+          if (quoted.length < 4 || !near.replace(/\s+/g, ' ').includes(quoted.replace(/\s+/g, ' ').slice(0, 80))) continue;
+          const sev = String(item.severity).toUpperCase();
+          findings.push({
+            title: String(item.title).slice(0, 160),
+            severity: sev === 'HIGH' ? 'HIGH' : sev === 'LOW' ? 'LOW' : 'MEDIUM',
+            confidence: 'POTENTIAL',
+            verificationStatus: 'NEEDS_REVIEW', // a model's reading of the code, not a proven result
+            category: 'AI_REASONING_DISCOVERY',
+            sourceRuleId: 'gemini-llm.file-review',
+            filePath: rel,
+            lineStart: line,
+            lineEnd: line,
+            evidenceSummary: `Gemini code review (${result.model}): ${String(item.explanation || '').slice(0, 600)}`,
+            rawSnippet: lines.slice(Math.max(0, line - 3), line + 3).join('\n').slice(0, 1500),
+            remediation: String(item.fix || 'Review this code path and add the missing check.').slice(0, 500),
+            cwe: /^CWE-\d+$/i.test(String(item.cwe)) ? String(item.cwe).toUpperCase() : undefined,
+          });
+        }
       }
     }
-
     return findings;
   }
 

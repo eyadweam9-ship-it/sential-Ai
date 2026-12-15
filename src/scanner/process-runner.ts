@@ -92,8 +92,13 @@ export function runProcess(file: string, args: string[], options: ProcessOptions
     child.stdout.on('data', (c: Buffer) => { if (outSize < cap) { out.push(c); outSize += c.length; } });
     child.stderr.on('data', (c: Buffer) => { if (errSize < 1024 * 1024) { err.push(c); errSize += c.length; } });
     child.on('error', (e) => finish(null, e.message));
-    child.on('close', (code) => finish(code));
+    child.on('close', (code) => finish(signedExitCode(code)));
   });
+}
+
+/** Windows reports exit codes as unsigned 32-bit numbers (-1 arrives as 4294967295), which the database's INT column rejects. */
+export function signedExitCode(code: number | null): number | null {
+  return code === null ? null : code | 0;
 }
 
 export function lastLines(text: string, count = 3): string {

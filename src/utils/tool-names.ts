@@ -16,6 +16,9 @@ const LABELS: Record<string, string> = {
   OSV_SCANNER: 'OSV-Scanner',
   CHECKOV: 'Checkov',
   NPM_AUDIT: 'npm audit',
+  SQLMAP: 'sqlmap',
+  DALFOX: 'Dalfox',
+  FFUF: 'ffuf',
 };
 
 export function toolDisplayName(toolName: string | null | undefined, fallback = 'Engine'): string {

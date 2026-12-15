@@ -83,6 +83,44 @@ export class ZapAdapter implements SecurityToolAdapter {
     }
     const requestorRequests = lines.length ? '\n' + lines.join('\n') : ' []';
 
+    // Authenticated scan: the replacer adds the session to every request ZAP sends (requestor, both
+    // spiders and the active scan), not only to the spider, so pages behind the login are tested too.
+    const authRules = [
+      input.authHeader ? { name: 'Authorization', value: input.authHeader } : null,
+      input.sessionCookie ? { name: 'Cookie', value: input.sessionCookie } : null,
+    ].filter(Boolean) as Array<{ name: string; value: string }>;
+    const replacerJob = authRules.length
+      ? `  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+${authRules.map((r) => `      - description: ${JSON.stringify(`Sential session ${r.name}`)}
+        url: ${JSON.stringify(`${this.escapeRegex(new URL(url).origin)}.*`)}
+        matchType: req_header
+        matchString: ${JSON.stringify(r.name)}
+        matchRegex: false
+        replacementString: ${JSON.stringify(r.value)}`).join('\n')}
+`
+      : '';
+
+    // The AJAX spider drives a headless Chrome through the app, so routes and parameters that only exist
+    // after JavaScript runs (single-page apps) reach the site tree, and ZAP's DOM XSS rule can then test
+    // them in a real browser. It clicks through the UI, so it runs only where active testing is allowed.
+    const ajaxJob = active
+      ? `  - type: spiderAjax
+    parameters:
+      context: target
+      url: ${JSON.stringify(url)}
+      maxDuration: 10
+      maxCrawlDepth: 6
+      numberOfBrowsers: 2
+      browserId: chrome-headless
+      inScopeOnly: true
+      clickDefaultElems: true
+      clickElemsOnce: true
+`
+      : '';
+
     const activeJob = active
       ? `  - type: activeScan
     parameters:
@@ -105,7 +143,7 @@ export class ZapAdapter implements SecurityToolAdapter {
     failOnWarning: false
     progressToStdout: false
 jobs:
-  - type: requestor
+${replacerJob}  - type: requestor
     parameters: {}
     requests:${requestorRequests}
   - type: spider
@@ -115,7 +153,7 @@ jobs:
       maxDuration: 0
       maxChildren: 30
       maxParseSizeBytes: 2621440
-${headers ? `      requestHeaders:\n${headers}\n` : ''}  - type: passiveScan-wait
+${headers ? `      requestHeaders:\n${headers}\n` : ''}${ajaxJob}  - type: passiveScan-wait
     parameters:
       maxDuration: 0
 ${activeJob}  - type: report

@@ -13,6 +13,9 @@ CODEQL_VERSION="2.27.6"
 CODEQL_DIR=/opt/sential/codeql
 SQLMAP_VERSION="1.10.12"
 DALFOX_VERSION="3.3.0"
+FFUF_VERSION="2.3.0"
+SECLISTS_COMMIT="bdfc3d03ea5ddba63d991c501f8da7a40da1a26c"
+WORDLIST_SHA256="06e1ac7b390c17eb9e0da416d0599c785a1541813daa95b01c676bc92d55185f"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
@@ -130,8 +133,31 @@ if [ "$(/usr/local/bin/dalfox --version 2>/dev/null || true)" != "dalfox ${DALFO
   rm -rf "$tmp"
 fi
 
+# ffuf: content discovery (finds unlinked folders such as /backup or /logs) with one small, pinned
+# SecLists wordlist. Both checksum-verified.
+if [ "$(/usr/local/bin/ffuf -V 2>/dev/null | grep -o '[0-9][0-9.]*' | head -n 1 || true)" != "${FFUF_VERSION}" ]; then
+  tmp=$(mktemp -d)
+  name="ffuf_${FFUF_VERSION}_linux_amd64.tar.gz"
+  base="https://github.com/ffuf/ffuf/releases/download/v${FFUF_VERSION}"
+  curl -fsSL --retry 3 -o "$tmp/$name" "$base/$name"
+  curl -fsSL --retry 3 -o "$tmp/sums.txt" "$base/ffuf_${FFUF_VERSION}_checksums.txt"
+  (cd "$tmp" && grep " $name\$" sums.txt | sha256sum -c -)
+  python3 -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter="tar")' "$tmp/$name" "$tmp/x"
+  install -m 0755 "$tmp/x/ffuf" /usr/local/bin/ffuf
+  rm -rf "$tmp"
+fi
+mkdir -p /opt/sential/wordlists
+wl=/opt/sential/wordlists/raft-small-directories.txt
+if ! echo "${WORDLIST_SHA256}  $wl" | sha256sum -c - >/dev/null 2>&1; then
+  curl -fsSL --retry 3 -o "$wl.part" \
+    "https://raw.githubusercontent.com/danielmiessler/SecLists/${SECLISTS_COMMIT}/Discovery/Web-Content/raft-small-directories.txt"
+  echo "${WORDLIST_SHA256}  $wl.part" | sha256sum -c -
+  mv "$wl.part" "$wl"
+fi
+
 semgrep --version
 codeql --version | head -n 1
+/usr/local/bin/ffuf -V
 /usr/local/bin/sqlmap --version | head -n 1
 /usr/local/bin/dalfox --version
 /usr/local/bin/node --version

@@ -511,7 +511,7 @@ export async function deduplicateScanFindings(scanId: number): Promise<Deduplica
  * Correlates DAST endpoints with SAST code sinks, verifies data-flow propagation,
  * and elevates confidence to 'CONFIRMED' for verified multi-tool or taint-tracked findings.
  */
-const DAST_TOOLS = new Set(['OWASP_ZAP', 'NUCLEI']);
+const DAST_TOOLS = new Set(['OWASP_ZAP', 'NUCLEI', 'SQLMAP', 'DALFOX', 'FFUF']);
 const SAST_TOOLS = new Set(['SEMGREP', 'CODEQL']);
 
 function hasTool(toolName: string, tools: Set<string>): boolean {

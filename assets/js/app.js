@@ -121,6 +121,9 @@ const TOOL_INFO = {
     OSV_SCANNER: { label: 'OSV-Scanner', desc: 'Checks dependency lock files against the OSV advisory database.' },
     CHECKOV: { label: 'Checkov', desc: 'Infrastructure-as-code checks for Dockerfiles, Compose, Kubernetes and Terraform files.' },
     NPM_AUDIT: { label: 'npm audit', desc: 'Checks package-lock.json against the npm advisory database.' },
+    SQLMAP: { label: 'sqlmap', desc: 'Proves SQL injection on the parameters the crawl found (non-destructive settings; staging and development only).' },
+    DALFOX: { label: 'Dalfox', desc: 'Injects XSS payloads into query parameters and reports only those that land in an executable position (staging and development only).' },
+    FFUF: { label: 'ffuf', desc: 'Content discovery with a public wordlist: finds unlinked folders, open directory listings and exposed metrics (staging and development only).' },
 };
 
 /** Display name for a stored tool id, including merged ones such as "SEMGREP & CODEQL". */
@@ -4416,8 +4419,35 @@ const App = {
                                 <span class="status" id="prog-badge-TESTSSL" style="color:#64748b;">Pending</span>
                             </div>
 
+                            <div class="stage" id="prog-stage-SQLMAP">
+                                <span class="stage-marker" id="prog-marker-SQLMAP">6</span>
+                                <div>
+                                    <b>sqlmap (SQL injection)</b>
+                                    <p id="prog-desc-SQLMAP">Proving SQL injection on the parameters the crawl found (staging/development only)</p>
+                                </div>
+                                <span class="status" id="prog-badge-SQLMAP" style="color:#64748b;">Pending</span>
+                            </div>
+
+                            <div class="stage" id="prog-stage-DALFOX">
+                                <span class="stage-marker" id="prog-marker-DALFOX">7</span>
+                                <div>
+                                    <b>Dalfox (XSS)</b>
+                                    <p id="prog-desc-DALFOX">Testing query parameters for cross-site scripting (staging/development only)</p>
+                                </div>
+                                <span class="status" id="prog-badge-DALFOX" style="color:#64748b;">Pending</span>
+                            </div>
+
+                            <div class="stage" id="prog-stage-FFUF">
+                                <span class="stage-marker" id="prog-marker-FFUF">8</span>
+                                <div>
+                                    <b>ffuf (content discovery)</b>
+                                    <p id="prog-desc-FFUF">Looking for unlinked folders, open directory listings and exposed endpoints (staging/development only)</p>
+                                </div>
+                                <span class="status" id="prog-badge-FFUF" style="color:#64748b;">Pending</span>
+                            </div>
+
                             <div class="stage" id="prog-stage-SEMGREP">
-                                <span class="stage-marker" id="prog-marker-SEMGREP">6</span>
+                                <span class="stage-marker" id="prog-marker-SEMGREP">9</span>
                                 <div>
                                     <b>Semgrep (SAST)</b>
                                     <p id="prog-desc-SEMGREP">Static AST code taint &amp; injection pattern analysis</p>
@@ -4426,7 +4456,7 @@ const App = {
                             </div>
 
                             <div class="stage" id="prog-stage-CODEQL">
-                                <span class="stage-marker" id="prog-marker-CODEQL">7</span>
+                                <span class="stage-marker" id="prog-marker-CODEQL">10</span>
                                 <div>
                                     <b>CodeQL (Data-Flow SAST)</b>
                                     <p id="prog-desc-CODEQL">Deep taint-tracking analysis (Source -> Sanitizer -> Sink)</p>
@@ -4435,7 +4465,7 @@ const App = {
                             </div>
 
                             <div class="stage" id="prog-stage-GITLEAKS">
-                                <span class="stage-marker" id="prog-marker-GITLEAKS">8</span>
+                                <span class="stage-marker" id="prog-marker-GITLEAKS">11</span>
                                 <div>
                                     <b>Gitleaks (Secrets)</b>
                                     <p id="prog-desc-GITLEAKS">Scanning source files &amp; bundles for exposed API keys &amp; tokens</p>
@@ -4444,7 +4474,7 @@ const App = {
                             </div>
 
                             <div class="stage" id="prog-stage-TRIVY">
-                                <span class="stage-marker" id="prog-marker-TRIVY">9</span>
+                                <span class="stage-marker" id="prog-marker-TRIVY">12</span>
                                 <div>
                                     <b>Trivy (Dependencies)</b>
                                     <p id="prog-desc-TRIVY">Auditing package manifests &amp; container CVEs</p>
@@ -4453,7 +4483,7 @@ const App = {
                             </div>
 
                             <div class="stage" id="prog-stage-OSV_SCANNER">
-                                <span class="stage-marker" id="prog-marker-OSV_SCANNER">10</span>
+                                <span class="stage-marker" id="prog-marker-OSV_SCANNER">13</span>
                                 <div>
                                     <b>OSV-Scanner (Supply Chain)</b>
                                     <p id="prog-desc-OSV_SCANNER">Google OSV database vulnerability intelligence</p>
@@ -4462,7 +4492,7 @@ const App = {
                             </div>
 
                             <div class="stage" id="prog-stage-CHECKOV">
-                                <span class="stage-marker" id="prog-marker-CHECKOV">11</span>
+                                <span class="stage-marker" id="prog-marker-CHECKOV">14</span>
                                 <div>
                                     <b>Checkov (IaC &amp; Posture)</b>
                                     <p id="prog-desc-CHECKOV">Dockerfile, Kubernetes &amp; infrastructure security audit</p>
@@ -4471,7 +4501,7 @@ const App = {
                             </div>
 
                             <div class="stage" id="prog-stage-NPM_AUDIT">
-                                <span class="stage-marker" id="prog-marker-NPM_AUDIT">12</span>
+                                <span class="stage-marker" id="prog-marker-NPM_AUDIT">15</span>
                                 <div>
                                     <b>npm audit</b>
                                     <p id="prog-desc-NPM_AUDIT">Advisory database validation for npm dependencies</p>
@@ -4480,7 +4510,7 @@ const App = {
                             </div>
 
                             <div class="stage" id="prog-stage-AI">
-                                <span class="stage-marker" id="prog-marker-AI">13</span>
+                                <span class="stage-marker" id="prog-marker-AI">16</span>
                                 <div>
                                     <b>AI Threat Intelligence</b>
                                     <p id="prog-desc-AI">Cross-engine correlation, deduplication &amp; risk evaluation</p>
@@ -5045,6 +5075,30 @@ const App = {
                             </div>
                             <span class="tool-status-pill badge" id="pill-TESTSSL" style="font-size:10px; padding:2px 7px; border-radius:9999px; background:#f1f5f9; color:#475569; font-weight:700;">Pending</span>
                         </div>
+                        <div class="tool-matrix-tile" id="tile-tool-SQLMAP" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
+                            <div>
+                                <div style="font-size:12px; font-weight:700; color:#1e293b;">sqlmap</div>
+                                <small style="color:#64748b; font-size:10px;">DAST · SQL injection</small>
+                            </div>
+                            <span class="tool-status-pill badge" id="pill-SQLMAP" style="font-size:10px; padding:2px 7px; border-radius:9999px; background:#f1f5f9; color:#475569; font-weight:700;">Pending</span>
+                        </div>
+
+                        <div class="tool-matrix-tile" id="tile-tool-DALFOX" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
+                            <div>
+                                <div style="font-size:12px; font-weight:700; color:#1e293b;">Dalfox</div>
+                                <small style="color:#64748b; font-size:10px;">DAST · XSS</small>
+                            </div>
+                            <span class="tool-status-pill badge" id="pill-DALFOX" style="font-size:10px; padding:2px 7px; border-radius:9999px; background:#f1f5f9; color:#475569; font-weight:700;">Pending</span>
+                        </div>
+
+                        <div class="tool-matrix-tile" id="tile-tool-FFUF" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
+                            <div>
+                                <div style="font-size:12px; font-weight:700; color:#1e293b;">ffuf</div>
+                                <small style="color:#64748b; font-size:10px;">DAST · content discovery</small>
+                            </div>
+                            <span class="tool-status-pill badge" id="pill-FFUF" style="font-size:10px; padding:2px 7px; border-radius:9999px; background:#f1f5f9; color:#475569; font-weight:700;">Pending</span>
+                        </div>
+
                     ` : ''}
 
                     <div class="tool-matrix-tile" id="tile-tool-SEMGREP" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
