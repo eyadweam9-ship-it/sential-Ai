@@ -34,6 +34,8 @@ import { reconTarget, ReconResult } from '../scanner/recon';
 import { HttpGateway } from '../scanner/http-gateway';
 import { LoginService } from './login.service';
 import { auditIdor } from '../scanner/idor-auditor';
+import { auditExposedFiles } from '../scanner/exposed-files-auditor';
+import { SupplyChainAuditorService } from './supply-chain-auditor.service';
 import { correlateFindings } from './correlation.service';
 import { diffAgainstPreviousScan } from './scan-diff.service';
 
@@ -191,6 +193,18 @@ export async function orchestrateScan(scanId: number): Promise<void> {
         }
       } catch (surfaceErr) {
         console.warn('[ScanOrchestrator] Attack surface auto-discovery notice:', (surfaceErr as Error).message);
+      }
+
+      // Supply-chain hygiene (static, no network): typosquatting dependencies and end-of-life
+      // container base images — weaknesses the CVE scanners (OSV/Trivy/npm audit) cannot match.
+      try {
+        const supplyFindings = await SupplyChainAuditorService.analyze(effectiveSourcePath);
+        if (supplyFindings.length > 0) {
+          console.log(`[ScanOrchestrator] Supply-chain auditor flagged ${supplyFindings.length} dependency/image issues.`);
+          await normalizeAndSaveFindings(scanId, 'SUPPLY_CHAIN_AUDITOR', supplyFindings);
+        }
+      } catch (supplyErr) {
+        console.warn('[ScanOrchestrator] Supply-chain auditor notice:', (supplyErr as Error).message);
       }
     }
 
@@ -508,6 +522,22 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           }
         } catch (accessErr) {
           console.warn('[ScanOrchestrator] Access control audit notice:', (accessErr as Error).message);
+        }
+
+        // Exposed-file probe (read-only GETs): IaC files, security.txt and config left in the web root.
+        try {
+          const exposed = await auditExposedFiles(target.url, {
+            environment: (target.environment || 'PRODUCTION').toUpperCase() as any,
+            scope: parsedScope,
+            rateLimitRps,
+            credentials: { cookie: sessionCookie, authorization: authHeader },
+          });
+          if (exposed.findings.length > 0) {
+            console.log(`[ScanOrchestrator] Exposed-file auditor flagged ${exposed.findings.length} of ${exposed.checked} probed paths.`);
+            await normalizeAndSaveFindings(scanId, 'EXPOSED_FILES_AUDITOR', exposed.findings);
+          }
+        } catch (exposedErr) {
+          console.warn('[ScanOrchestrator] Exposed-file audit notice:', (exposedErr as Error).message);
         }
 
         // Horizontal access / IDOR: compare what a second logged-in user can read. Read-only (GET),

@@ -438,3 +438,69 @@ test('semgrep: a native run blocked by Windows (no output file) falls back to WS
   // Previously this fell through every guard and the task was reported FAILED; now it triggers WSL.
   assert.notEqual(nativeBlockReason({ ...base, exitCode: -1 }, false), '');
 });
+
+test('supply-chain: typosquat detector flags a one-edit look-alike, not the real package or a distant name', async () => {
+  const { typosquatSuspects, editDistance } = await import('../src/services/supply-chain-auditor.service');
+  assert.equal(editDistance('ngy-cookie', 'ngx-cookie'), 1);
+  const s = typosquatSuspects(['ngy-cookie', 'ngx-cookie', 'ng2-file-upload', 'express', 'lodash',
+    '@angular/core', '@simplewebauthn/server']);
+  // ngy-cookie is one edit from the real ngx-cookie -> flagged.
+  const squat = s.find((x) => x.name === 'ngy-cookie');
+  assert.ok(squat, 'ngy-cookie should be flagged');
+  assert.equal(squat!.nearest, 'ngx-cookie');
+  // The genuine package, an unrelated real package and a popular package are all left alone.
+  assert.equal(s.some((x) => x.name === 'ngx-cookie'), false);
+  assert.equal(s.some((x) => x.name === 'ng2-file-upload'), false);
+  assert.equal(s.some((x) => x.name === 'express' || x.name === 'lodash'), false);
+  // Scoped packages are not judged on their bare segment: @angular/core ("core" vs "cors") and
+  // @simplewebauthn/server ("server" vs "semver") are one edit from a popular name but are NOT squats.
+  assert.equal(s.some((x) => x.name.startsWith('@')), false);
+});
+
+test('supply-chain: end-of-life base images are flagged, current ones and floating tags are not', async () => {
+  const { parseImageRefs, outdatedImage } = await import('../src/services/supply-chain-auditor.service');
+  const refs = parseImageRefs(
+    'FROM node:24 AS build\nFROM node:16\nservices:\n  db:\n    image: mongo:4.4.29\n  cache:\n    image: redis:7.4.4-alpine\n  web:\n    image: nginx:latest\n',
+    'docker-compose.yml'
+  );
+  const byTag = Object.fromEntries(refs.map((r) => [`${r.name}:${r.version}`, r]));
+  assert.ok(outdatedImage(byTag['mongo:4.4.29']), 'mongo 4.4 is EOL');
+  assert.ok(outdatedImage(byTag['node:16']), 'node 16 is EOL');
+  assert.equal(outdatedImage(byTag['node:24']), null); // current
+  assert.equal(outdatedImage(byTag['redis:7.4.4-alpine']), null); // current
+  assert.equal(outdatedImage(byTag['nginx:latest']), null); // floating tag: can't judge
+});
+
+test('exposed-files: content classifiers tell a real file from an SPA catch-all page', async () => {
+  const { looksLikeIac, looksLikeSecurityTxt, SENSITIVE_PROBES } = await import('../src/scanner/exposed-files-auditor');
+  assert.equal(looksLikeIac('resource "aws_s3_bucket" "b" {\n  bucket = "x"\n}'), true);
+  assert.equal(looksLikeIac('<!DOCTYPE html><html><body>Juice Shop</body></html>'), false);
+  assert.equal(looksLikeSecurityTxt('Contact: mailto:security@example.com\nExpires: 2026-01-01T00:00:00z'), true);
+  assert.equal(looksLikeSecurityTxt('<!DOCTYPE html><html><head><title>Shop</title></head></html>'), false);
+  // Every probe is a read-only path, and both target weaknesses are represented.
+  assert.ok(SENSITIVE_PROBES.some((p) => p.kind === 'SECURITY_TXT'));
+  assert.ok(SENSITIVE_PROBES.some((p) => p.kind === 'IAC'));
+});
+
+test('exposed-files: a real IaC file is reported, an SPA catch-all 200 is not', async () => {
+  const { auditExposedFiles } = await import('../src/scanner/exposed-files-auditor');
+  const spa = '<!DOCTYPE html><html><body><app-root></app-root></body></html>';
+  const server = await startServer((req, res) => {
+    if (req.url === '/terraform/main.tf') {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end('resource "aws_instance" "web" {\n  ami = "ami-123"\n}\n');
+    } else {
+      // Angular-style catch-all: every unknown path returns the same index page with HTTP 200.
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(spa);
+    }
+  });
+  try {
+    const { findings } = await auditExposedFiles(server.url, { environment: 'PRODUCTION', rateLimitRps: 50 });
+    const iac = findings.filter((f) => f.cwe === 'CWE-552');
+    assert.equal(iac.length, 1, 'exactly the terraform file, not every 200');
+    assert.match(String(iac[0].targetUrl), /terraform\/main\.tf$/);
+  } finally {
+    server.close();
+  }
+});

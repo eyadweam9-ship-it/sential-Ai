@@ -19,6 +19,8 @@ const LABELS: Record<string, string> = {
   SQLMAP: 'sqlmap',
   DALFOX: 'Dalfox',
   FFUF: 'ffuf',
+  SUPPLY_CHAIN_AUDITOR: 'Supply-Chain Auditor (built-in)',
+  EXPOSED_FILES_AUDITOR: 'Exposed-File Auditor (built-in)',
 };
 
 export function toolDisplayName(toolName: string | null | undefined, fallback = 'Engine'): string {
