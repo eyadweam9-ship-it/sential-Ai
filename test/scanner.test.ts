@@ -482,6 +482,23 @@ test('exposed-files: content classifiers tell a real file from an SPA catch-all 
   assert.ok(SENSITIVE_PROBES.some((p) => p.kind === 'IAC'));
 });
 
+test('response-leak: password hashes and user dumps are caught, ordinary JSON/HTML is not', async () => {
+  const { detectSensitiveLeak } = await import('../src/scanner/response-leak-auditor');
+  // A bcrypt hash in a JSON body.
+  const bcrypt = detectSensitiveLeak('{"email":"a@b.c","password":"$2a$10$abcdefghijklmnopqrstuAbCdEfGhIjKlMnOpQrStUvWxYz012345"}', 'application/json');
+  assert.equal(bcrypt?.kind, 'PASSWORD_HASH');
+  // An md5-style hex password value.
+  assert.equal(detectSensitiveLeak('{"password":"5f4dcc3b5aa765d61d8327deb882cf99"}', 'application/json')?.kind, 'PASSWORD_HASH');
+  // Three+ user records with credential fields = an over-broad dump.
+  const dump = detectSensitiveLeak(JSON.stringify([
+    { email: 'a@x.c', passwordHash: 'x' }, { email: 'b@x.c', passwordHash: 'y' }, { email: 'c@x.c', passwordHash: 'z' },
+  ]), 'application/json');
+  assert.equal(dump?.kind, 'USER_DUMP');
+  // Clean data and the HTML app shell raise nothing.
+  assert.equal(detectSensitiveLeak('{"products":[{"id":1,"name":"Apple Juice"}]}', 'application/json'), null);
+  assert.equal(detectSensitiveLeak('<!DOCTYPE html><html><body>{"password":"hunter2"}</body></html>', 'text/html'), null);
+});
+
 test('exposed-files: a real IaC file is reported, an SPA catch-all 200 is not', async () => {
   const { auditExposedFiles } = await import('../src/scanner/exposed-files-auditor');
   const spa = '<!DOCTYPE html><html><body><app-root></app-root></body></html>';
