@@ -16,7 +16,7 @@ function chapter5() {
       ['External tool adapters', '12'],
       ['Built-in active auditors', '12'],
       ['Knowledge-base entries (CWE)', '970'],
-      ['Automated tests', '28 (all passing)'],
+      ['Automated tests', '50 (all passing)'],
       ['Commits (20 Oct 2026 – 14 Dec 2026)', '122'],
     ], [6526, 2500], { boldFirst: false }),
     P('Functional coverage against the requirements of Chapter 3 is summarized in the status column of the functional requirements table: requirements marked "Done" are implemented and exercised in this prototype, those marked "Prototype" exist in a first version that GP-2 will harden, and those marked "GP-2" are scheduled for the second semester (Chapter 6).'),
@@ -175,7 +175,7 @@ function chapter5() {
     H2('5.5 Testing'),
     P('Quality assurance in GP-1 combines three levels:'),
     ...bullets([
-      '**Automated tests (28, all passing).** They cover the security-critical logic: DNS proof requires the exact server-issued token; authorization routes require a login; ordinary users are refused administrator routes; unknown finding identifiers are not answered with another user\'s data; scope wildcards and the rule that exclusions win; recognition of private and metadata addresses; the gateway\'s refusal of out-of-scope hosts, writes on production and dangerous paths; site-map, OpenAPI and login-form parsers; technology fingerprinting; SQL-error detection and the SQL-injection auditor on vulnerable and clean endpoints; read-only reconnaissance on production; root-cause grouping of the same sink across tools; and the rule that a static finding is not confirmed merely because its code reads request input.',
+      '**Automated tests (50, all passing).** They cover the security-critical logic: DNS proof requires the exact server-issued token; authorization routes require a login; ordinary users are refused administrator routes; unknown finding identifiers are not answered with another user\'s data; scope wildcards and the rule that exclusions win; recognition of private and metadata addresses; the gateway\'s refusal of out-of-scope hosts, writes on production and dangerous paths; site-map, OpenAPI and login-form parsers; technology fingerprinting; SQL-error detection and the SQL-injection auditor on vulnerable and clean endpoints; read-only reconnaissance on production; root-cause grouping of the same sink across tools; and the rule that a static finding is not confirmed merely because its code reads request input.',
       '**Static checking.** The TypeScript compiler runs in strict mode on every build, with no errors.',
       '**System testing.** The benchmark experiments of Section 5.3 exercise the whole platform through its API, from login and authorization to the stored findings and reports.',
     ]),

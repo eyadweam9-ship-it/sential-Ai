@@ -111,7 +111,7 @@ function references() {
 function appendices(endpoints) {
   return [
     ((chapter('A')), H1('Appendix A: REST API Endpoints', { numbered: false, appendix: true })),
-    P(`The back end exposes ${endpoints.total} route handlers under nine mount points. All routes except login, registration and the blank authorization-letter template require a valid token; administrator routes require an administrator token. Table A.1 lists the main endpoints.`),
+    P(`The back end exposes ${endpoints.total} route handlers under nine mount points. All routes except login, registration and the blank authorization-letter template require a valid token, with the exception of the read-only threat-intelligence endpoints under \`/api/threat-intel\`, which are currently reachable without one; administrator routes require an administrator token. Table A.1 lists the main endpoints.`),
     ...tableBlock('Main REST API endpoints', ['Method', 'Endpoint', 'Purpose'], endpoints.rows, [1100, 3900, 4026], { size: 18 }),
 
     ((chapter('B')), H1('Appendix B: Benchmark Answer Keys', { numbered: false, appendix: true })),
