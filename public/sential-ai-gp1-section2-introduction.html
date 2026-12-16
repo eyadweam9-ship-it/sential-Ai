@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sential AI introduction and problem definition</title>
+<meta name="claude:search" content="Chapter 2 of a graduation project report for Sential AI, a web application security scanning platform: background, measurable problem statement, objectives, scope and stakeholders. A long technical document with a cobalt title strip, sourced statistics, bar charts and many engineering diagrams such as an exposure-window timeline, a problem tree, a before-and-after workflow and a stakeholder map. Also called a project proposal chapter or GP-1 introduction.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e9ecf8);--co:light-dark(#1240e0,#7c95ff);
+--pale:light-dark(#eef2ff,#131a33);--mut:light-dark(#545b70,#a0a8c2);--line:light-dark(#d3d9ee,#28325a);
+--red:light-dark(#c8102e,#ff6b78);--redp:light-dark(#fde8eb,#3a1520);--grn:light-dark(#0a7a4b,#4fd69b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;line-height:1.08;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:700}
+h2{font-size:clamp(26px,3.4vw,38px);font-weight:600;margin-bottom:14px}
+h3{font-size:20px;font-weight:600;margin:26px 0 8px}
+p{margin:0 0 14px;max-width:72ch}
+a{color:var(--co)}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.strip{background:#1240e0;color:#fff}
+.strip .meta{font-family:"Space Grotesk",sans-serif;font-size:15px;opacity:.9;margin-bottom:18px}
+.strip h1{color:#fff;max-width:22ch}
+.strip .lede{font-size:clamp(18px,2vw,21px);max-width:62ch;margin-top:18px;color:#fff}
+.strip .who{margin-top:20px;font-size:14px;opacity:.85}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg);overflow-x:auto}
+nav.scroll a{flex:none}
+nav.scroll a{padding:8px 12px;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--pale);outline:2px solid var(--co)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.pale{background:var(--pale)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:8px}
+.kpi{background:var(--bg);padding:18px 18px 16px}
+.kpi b{display:block;font:700 clamp(32px,4vw,44px)/1 "Space Grotesk",sans-serif;color:var(--co)}
+.kpi b.r{color:var(--red)}
+.kpi span{display:block;margin-top:8px;font-size:15px;line-height:1.4}
+.kpi small{display:block;margin-top:6px;color:var(--mut);font-size:13px}
+figure{margin:26px 0 8px;break-inside:avoid}
+figure .scroll{overflow-x:auto}
+figure svg{display:block;width:100%;height:auto;min-width:760px;color:var(--ink);fill:currentColor;font-family:Inter,system-ui,sans-serif}
+figcaption{font-size:14px;color:var(--mut);margin-top:10px;max-width:90ch}
+figcaption b{color:var(--ink)}
+.src{font-size:13px;color:var(--mut)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:28px;align-items:start}
+.bars{display:grid;gap:9px;margin-top:6px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.2em;align-items:center;gap:10px;font-size:14.5px}
+.bar i{display:block;height:22px;background:var(--co);border-radius:0 3px 3px 0}
+.bar i.m{background:var(--line)}
+.bar i.r{background:var(--red)}
+.bar em{font-style:normal;font-weight:600;text-align:end;font-variant-numeric:tabular-nums}
+.pair{display:grid;gap:3px}
+.stack{display:flex;height:30px;border-radius:3px;overflow:hidden;font-size:13px;font-weight:600}
+.stack span{display:flex;align-items:center;justify-content:center;color:#fff;white-space:nowrap}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:13.5px;color:var(--mut);margin-top:8px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-inline-end:6px;vertical-align:-1px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:14px}
+.card{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--bg)}
+.card h3{margin-top:0}
+.card .k{display:inline-block;font:600 13px/1 "Space Grotesk",sans-serif;color:var(--co);border:1px solid var(--co);border-radius:5px;padding:4px 7px;margin-bottom:10px}
+.card .k.r{color:var(--red);border-color:var(--red)}
+.card p{font-size:15.5px;margin-bottom:8px}
+.metric{font-size:14.5px;border-top:1px dashed var(--line);padding-top:8px;margin-top:6px}
+.metric b{color:var(--red)}
+.stmt{border-inline-start:5px solid var(--co);background:var(--pale);padding:20px 22px;font-size:clamp(17px,1.9vw,19.5px);line-height:1.55;max-width:none}
+.chip{display:inline-block;font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.c-done{background:light-dark(#dcf5e9,#123527);color:var(--grn)}
+.c-part{background:light-dark(#fff3d6,#3a2d0c);color:light-dark(#8a5a00,#ffcf66)}
+.c-gp2{background:var(--pale);color:var(--co);border:1px solid var(--co)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:start;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:"Space Grotesk",sans-serif;font-weight:600;background:var(--pale)}
+.tw{overflow-x:auto;margin-top:12px}
+.owasp{display:grid;gap:8px;margin-top:10px}
+.ow{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--bg)}
+.ow b{font-family:"Space Grotesk",sans-serif;color:var(--co)}
+.ow small{display:block;color:var(--mut);font-size:13.5px}
+.env{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:14px}
+.env>div{padding:18px;border-inline-end:1px solid var(--line)}
+.env>div:last-child{border-inline-end:0}
+.env h3{margin:0 0 4px}
+.env .rps{font:700 34px/1 "Space Grotesk",sans-serif;color:var(--co);margin:10px 0 2px}
+.env ul{margin:10px 0 0;padding-inline-start:18px;font-size:15px}
+ol.refs{font-size:14.5px;padding-inline-start:2.2em}
+ol.refs li{margin-bottom:8px;overflow-wrap:anywhere}
+footer{font-size:13.5px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}.stack-t thead{display:none}.stack-t tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack-t td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack-t td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;font-weight:600;white-space:normal}.bar{grid-template-columns:6em minmax(0,1fr) 4.6em}}
+@media print{
+:root{color-scheme:light}
+nav.scroll{display:none}
+body{font-size:11.5pt}
+.band{padding-block:16px}
+figure svg{min-width:0}
+section{break-before:page}
+section:first-of-type{break-before:auto}
+.strip,.stack span,.bar i,.chip,.pale,th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+a{color:inherit;text-decoration:none}
+}
+@page{size:A4;margin:12mm}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack-t td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band strip">
+<div class="in">
+<div class="meta">Sential AI · Graduation Project 1 · Section 2 of the GP-1 outline</div>
+<h1>Introduction &amp; Problem Definition</h1>
+<p class="lede">Exploiting a known vulnerability is now the most common way attackers break into organizations, yet a small development team still needs five separate tools to find those vulnerabilities first. Sential AI gives that team one authorized, bilingual pipeline that checks the source code and the live website together, before an attacker does.</p>
+<p class="who">Faculty of Computer and Data Science · Academic year 2026/2027</p>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Section links">
+<a href="#background">2.1 Background</a>
+<a href="#problem">2.2 Problem statement</a>
+<a href="#objectives">2.3 Objectives</a>
+<a href="#scope">2.4 Scope</a>
+<a href="#users">2.5 Users &amp; stakeholders</a>
+<a href="#refs">References</a>
+</nav>
+
+<div class="band">
+<div class="in">
+<div class="kpis" role="list">
+<div class="kpi" role="listitem"><b class="r">31%</b><span>of breaches now begin with an exploited vulnerability, the #1 entry point for the first time in the report's 19 years</span><small>Verizon DBIR 2026 [1]</small></div>
+<div class="kpi" role="listitem"><b>48,185</b><span>new CVEs published in 2025, a record and +20.6% over 2024</span><small>CVE data review [4]</small></div>
+<div class="kpi" role="listitem"><b class="r">252 days</b><span>average time for organizations to fix a security flaw in their software</span><small>Veracode SoSS 2025 [6]</small></div>
+<div class="kpi" role="listitem"><b>$8.0M</b><span>average cost of one data breach in the Middle East, second-highest region in the world</span><small>IBM Cost of a Data Breach 2026 [2]</small></div>
+</div>
+
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1000 330" role="img" aria-label="Exposure window: a flaw stays exploitable from disclosure until it is fixed, on average 252 days; Sential AI moves detection to before and right after deployment.">
+<defs><marker id="ah1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="90" y="48" width="360" height="44" rx="6" fill="var(--pale)" stroke="var(--co)" stroke-width="1.5"/>
+<text x="270" y="76" text-anchor="middle" font-size="16" font-weight="600" fill="var(--co)">Sential AI detection zone</text>
+<line x1="90" y1="92" x2="90" y2="150" stroke="var(--co)" stroke-dasharray="4 4"/>
+<line x1="450" y1="92" x2="450" y2="150" stroke="var(--co)" stroke-dasharray="4 4"/>
+<rect x="460" y="118" width="460" height="64" fill="var(--redp)"/>
+<text x="690" y="108" text-anchor="middle" font-size="16" font-weight="600" fill="var(--red)">Exposure window: exploitable, not yet fixed</text>
+<line x1="30" y1="150" x2="970" y2="150" stroke="currentColor" stroke-width="2.5" marker-end="url(#ah1)"/>
+<g font-size="15">
+<circle cx="90" cy="150" r="9" fill="var(--co)"/>
+<text x="90" y="206" text-anchor="middle" font-weight="600">Flaw written</text><text x="90" y="226" text-anchor="middle" fill="var(--mut)">code or package</text>
+<circle cx="270" cy="150" r="9" fill="var(--co)"/>
+<text x="270" y="206" text-anchor="middle" font-weight="600">Deployed</text><text x="270" y="226" text-anchor="middle" fill="var(--mut)">on a public URL</text>
+<circle cx="460" cy="150" r="9" fill="currentColor"/>
+<text x="460" y="206" text-anchor="middle" font-weight="600">Disclosed</text><text x="460" y="226" text-anchor="middle" fill="var(--mut)">CVE published</text>
+<circle cx="650" cy="150" r="9" fill="var(--red)"/>
+<text x="650" y="206" text-anchor="middle" font-weight="600" fill="var(--red)">Exploited</text><text x="650" y="226" text-anchor="middle" fill="var(--mut)">31% of breaches</text>
+<circle cx="880" cy="150" r="9" fill="currentColor"/>
+<text x="880" y="206" text-anchor="middle" font-weight="600">Finally fixed</text><text x="880" y="226" text-anchor="middle" fill="var(--mut)">avg 252 days</text>
+</g>
+<g font-size="14.5" fill="var(--mut)">
+<text x="270" y="276" text-anchor="middle">SAST · secrets · IaC · dependency checks</text>
+<text x="270" y="296" text-anchor="middle">run before and right after deployment</text>
+<text x="700" y="276" text-anchor="middle">Only 26% of actively exploited flaws (CISA KEV)</text>
+<text x="700" y="296" text-anchor="middle">were fully fixed in 2025; median 43 days</text>
+</g>
+</svg>
+</div>
+<figcaption><b>Figure 2.1 — The exposure window.</b> Every day between disclosure and a deployed fix is a day an attacker can use. Sential AI's purpose is to find the flaw on the left of this line, in the code and on the freshly deployed site, so the red window never opens. Data: Verizon DBIR 2026 [1], Veracode SoSS 2025 [6].</figcaption>
+</figure>
+</div>
+</div>
+
+<section id="background" class="band pale">
+<div class="in">
+<h2>2.1 Background &amp; context: web applications are now the front door</h2>
+<p>Almost every organization now runs its business through web applications and APIs built from a small amount of its own code and a large amount of open-source code. Each layer (the code the team writes, the packages it imports, the secrets and configuration it ships, and the live endpoint it exposes) is a separate place where a security flaw can hide.</p>
+<p>Three trends make this urgent in 2026 rather than later. The number of publicly known vulnerabilities is growing faster than teams can patch them. Attackers have shifted from stealing passwords to exploiting those known vulnerabilities directly. And the cost of getting it wrong is highest in our own region.</p>
+
+<div class="grid2">
+<figure>
+<h3>Disclosed vulnerabilities per year</h3>
+<div class="bars" role="img" aria-label="CVEs published per year rose from about 18,300 in 2020 to 48,185 in 2025.">
+<div class="bar"><span>2020</span><i class="m" style="width:38%"></i><em>≈18.3k</em></div>
+<div class="bar"><span>2021</span><i class="m" style="width:41.9%"></i><em>≈20.2k</em></div>
+<div class="bar"><span>2022</span><i class="m" style="width:52.4%"></i><em>≈25.2k</em></div>
+<div class="bar"><span>2023</span><i class="m" style="width:60.3%"></i><em>≈29.1k</em></div>
+<div class="bar"><span>2024</span><i style="width:82.9%"></i><em>39,962</em></div>
+<div class="bar"><span>2025</span><i style="width:100%"></i><em>48,185</em></div>
+</div>
+<figcaption><b>Figure 2.2 — Disclosed vulnerabilities (CVEs) per year.</b> 2.6× more in five years; 2025 was the ninth record year in a row. 2020–2023 values are approximate. Source: CVE data reviews [4].</figcaption>
+</figure>
+
+<figure>
+<h3>How attackers get in (share of breaches)</h3>
+<div class="bars" role="img" aria-label="Exploitation of vulnerabilities rose from 20% to 31% of breaches while credential abuse fell from 22% to 13%; phishing stayed at 16%.">
+<div class="pair"><div class="bar"><span>Exploited flaw</span><i class="m" style="width:64.5%"></i><em>20%</em></div><div class="bar"><span></span><i class="r" style="width:100%"></i><em>31%</em></div></div>
+<div class="pair"><div class="bar"><span>Credential abuse</span><i class="m" style="width:71%"></i><em>22%</em></div><div class="bar"><span></span><i style="width:41.9%"></i><em>13%</em></div></div>
+<div class="pair"><div class="bar"><span>Phishing</span><i class="m" style="width:51.6%"></i><em>16%</em></div><div class="bar"><span></span><i style="width:51.6%"></i><em>16%</em></div></div>
+</div>
+<div class="key"><span><i style="background:var(--line)"></i>DBIR 2025</span><span><i style="background:var(--co)"></i>DBIR 2026</span><span><i style="background:var(--red)"></i>new #1 vector</span></div>
+<figcaption><b>Figure 2.3 — Initial access vectors.</b> Exploiting a known flaw overtook stolen credentials. A scanner that finds those flaws first addresses the single largest entry point. Source: Verizon DBIR 2025 and 2026 [1].</figcaption>
+</figure>
+</div>
+
+<div class="grid2">
+<figure>
+<h3>Even known, actively exploited flaws stay open</h3>
+<div style="display:grid;gap:10px;margin-top:6px" role="img" aria-label="Of actively exploited CISA KEV vulnerabilities, full remediation fell from 38% to 26% and unremediated rose from 12% to 16%.">
+<div><div class="src">2024</div><div class="stack"><span style="width:38%;background:var(--co)">38% fixed</span><span style="width:50%;background:#8a96b8">50% partly</span><span style="width:12%;background:var(--red)">12%</span></div></div>
+<div><div class="src">2025</div><div class="stack"><span style="width:26%;background:var(--co)">26% fixed</span><span style="width:58%;background:#8a96b8">58% partly</span><span style="width:16%;background:var(--red)">16%</span></div></div>
+</div>
+<div class="key"><span><i style="background:var(--co)"></i>fully remediated</span><span><i style="background:#8a96b8"></i>partially</span><span><i style="background:var(--red)"></i>not remediated</span></div>
+<figcaption><b>Figure 2.4 — Remediation of actively exploited vulnerabilities (CISA KEV).</b> The share fully fixed fell by a third in one year, and the median time to fix rose from 32 to 43 days. Source: Verizon DBIR 2026 as reported in [1].</figcaption>
+</figure>
+
+<figure>
+<h3>Average cost of one breach (USD)</h3>
+<div class="bars" role="img" aria-label="The average breach costs 8.0 million dollars in the Middle East versus 4.99 million globally.">
+<div class="bar"><span>Middle East</span><i class="r" style="width:100%"></i><em>$8.0M</em></div>
+<div class="bar"><span>Global</span><i class="m" style="width:62.4%"></i><em>$4.99M</em></div>
+</div>
+<p class="src" style="margin-top:14px">Saudi Arabia and the UAE form IBM's Middle East sample; it ranks second of 16 regions, behind only the United States. Lost business is the largest share, about $3.57M per breach.</p>
+<figcaption><b>Figure 2.5 — Breach cost by region, 2026.</b> A breach in our region costs about 60% more than the world average, so prevention is worth more here. Source: IBM / Ponemon Cost of a Data Breach 2026 [2][3].</figcaption>
+</figure>
+</div>
+
+<h3>One application, five places to hide a flaw</h3>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1000 420" role="img" aria-label="A modern web application has five attack surfaces, each traditionally inspected by a different category of tool.">
+<defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--co)"/></marker></defs>
+<text x="270" y="22" text-anchor="middle" font-size="15" font-weight="600" fill="var(--mut)">Attack surface</text>
+<text x="800" y="22" text-anchor="middle" font-size="15" font-weight="600" fill="var(--mut)">Tool category that inspects it</text>
+<g font-size="15">
+<rect x="40" y="36" width="460" height="62" rx="6" fill="var(--bg)" stroke="currentColor"/>
+<text x="58" y="62" font-weight="600">Live endpoint</text><text x="58" y="84" fill="var(--mut)">headers, TLS, forms, APIs, access control</text>
+<rect x="40" y="108" width="460" height="62" rx="6" fill="var(--bg)" stroke="currentColor"/>
+<text x="58" y="134" font-weight="600">Application code</text><text x="58" y="156" fill="var(--mut)">SQL / command injection, path traversal, XSS</text>
+<rect x="40" y="180" width="460" height="62" rx="6" fill="var(--bg)" stroke="currentColor"/>
+<text x="58" y="206" font-weight="600">Third-party dependencies</text><text x="58" y="228" fill="var(--mut)">known CVEs, malicious packages</text>
+<rect x="40" y="252" width="460" height="62" rx="6" fill="var(--bg)" stroke="currentColor"/>
+<text x="58" y="278" font-weight="600">Secrets &amp; configuration</text><text x="58" y="300" fill="var(--mut)">API keys, passwords, tokens in code</text>
+<rect x="40" y="324" width="460" height="62" rx="6" fill="var(--bg)" stroke="currentColor"/>
+<text x="58" y="350" font-weight="600">Infrastructure as code</text><text x="58" y="372" fill="var(--mut)">Dockerfile, Kubernetes, Terraform</text>
+</g>
+<g font-size="15" font-weight="600" fill="var(--co)">
+<rect x="650" y="36" width="300" height="62" rx="6" fill="var(--pale)" stroke="var(--co)"/><text x="800" y="73" text-anchor="middle">DAST (dynamic testing)</text>
+<rect x="650" y="108" width="300" height="62" rx="6" fill="var(--pale)" stroke="var(--co)"/><text x="800" y="145" text-anchor="middle">SAST (static analysis)</text>
+<rect x="650" y="180" width="300" height="62" rx="6" fill="var(--pale)" stroke="var(--co)"/><text x="800" y="217" text-anchor="middle">SCA (composition analysis)</text>
+<rect x="650" y="252" width="300" height="62" rx="6" fill="var(--pale)" stroke="var(--co)"/><text x="800" y="289" text-anchor="middle">Secret scanning</text>
+<rect x="650" y="324" width="300" height="62" rx="6" fill="var(--pale)" stroke="var(--co)"/><text x="800" y="361" text-anchor="middle">IaC policy scanning</text>
+</g>
+<g stroke="var(--co)" stroke-width="2" marker-end="url(#ah2)">
+<line x1="502" y1="67" x2="646" y2="67"/><line x1="502" y1="139" x2="646" y2="139"/><line x1="502" y1="211" x2="646" y2="211"/><line x1="502" y1="283" x2="646" y2="283"/><line x1="502" y1="355" x2="646" y2="355"/>
+</g>
+<g font-size="13.5" fill="var(--mut)" text-anchor="middle">
+<text x="575" y="60">HTTP probes</text><text x="575" y="132">AST + taint</text><text x="575" y="204">CVE lookup</text><text x="575" y="276">pattern + entropy</text><text x="575" y="348">policy rules</text>
+</g>
+<text x="500" y="410" text-anchor="middle" font-size="15" font-weight="600">5 surfaces → 5 tool categories → 5 different report formats</text>
+</svg>
+</div>
+<figcaption><b>Figure 2.6 — The attack surface of a modern web application.</b> Each layer needs a different analysis technique, which is why teams end up running several unrelated tools. OWASP's 2025 Top 10 added "Software Supply Chain Failures" as a new #3 risk, confirming that dependencies are now as important as the team's own code [5].</figcaption>
+</figure>
+
+<h3>The threats that matter: OWASP Top 10:2025</h3>
+<p>OWASP's Top 10 is the industry's shared list of the most critical web application risks [5]. It is the yardstick we use to decide what Sential AI must detect. The chips show our honest coverage at the end of GP-1.</p>
+<div class="owasp" id="owasp"></div>
+<p class="key" style="margin-top:10px"><span><span class="chip c-done">Covered</span> engine built and exercised in GP-1</span><span><span class="chip c-part">Partial</span> some checks exist</span><span><span class="chip c-gp2">GP-2</span> planned</span></p>
+<p class="src">Figure 2.7 — OWASP Top 10:2025 categories mapped to Sential AI engines.</p>
+</div>
+</section>
+
+<section id="problem" class="band">
+<div class="in">
+<h2>2.2 Problem statement: the tools exist, but they do not add up to an answer</h2>
+<p class="stmt">Small and mid-sized development teams, especially in the MENA region, have no single, affordable and safe way to assess both the source code and the live deployment of a web application. To cover the five attack surfaces they must combine at least five separate tool categories, whose outputs overlap, disagree on severity, carry no protection against being pointed at someone else's website, and are delivered as English-only technical reports. The result is slow, noisy triage while exploitation of known flaws has become attackers' main entry point (31% of breaches) and the average flaw takes 252 days to fix.</p>
+
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1000 470" role="img" aria-label="Problem tree: five root causes lead to the core problem, which leads to three measurable effects.">
+<defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<text x="20" y="30" font-size="14" font-weight="600" fill="var(--mut)">Effects</text>
+<g font-size="15" text-anchor="middle">
+<rect x="40" y="44" width="280" height="64" rx="6" fill="var(--redp)" stroke="var(--red)"/><text x="180" y="71" font-weight="600" fill="var(--red)">Breaches via known flaws</text><text x="180" y="93" fill="var(--mut)">31% of all breaches [1]</text>
+<rect x="360" y="44" width="280" height="64" rx="6" fill="var(--redp)" stroke="var(--red)"/><text x="500" y="71" font-weight="600" fill="var(--red)">Flaws stay open for months</text><text x="500" y="93" fill="var(--mut)">252-day average fix [6]</text>
+<rect x="680" y="44" width="280" height="64" rx="6" fill="var(--redp)" stroke="var(--red)"/><text x="820" y="71" font-weight="600" fill="var(--red)">High cost of failure</text><text x="820" y="93" fill="var(--mut)">$8.0M per breach in ME [2]</text>
+</g>
+<g stroke="currentColor" stroke-width="1.8" marker-end="url(#ah3)"><line x1="420" y1="190" x2="220" y2="112"/><line x1="500" y1="190" x2="500" y2="112"/><line x1="580" y1="190" x2="780" y2="112"/></g>
+<rect x="230" y="190" width="540" height="78" rx="8" fill="#1240e0"/>
+<text x="500" y="222" text-anchor="middle" font-size="17" font-weight="700" fill="#fff">Core problem</text>
+<text x="500" y="248" text-anchor="middle" font-size="15.5" fill="#fff">No single, safe, affordable way to assess code and live app together</text>
+<g stroke="currentColor" stroke-width="1.8" marker-end="url(#ah3)"><line x1="110" y1="350" x2="330" y2="272"/><line x1="305" y1="350" x2="420" y2="272"/><line x1="500" y1="350" x2="500" y2="272"/><line x1="695" y1="350" x2="580" y2="272"/><line x1="890" y1="350" x2="670" y2="272"/></g>
+<text x="20" y="342" font-size="14" font-weight="600" fill="var(--mut)">Root causes</text>
+<g font-size="14.5" text-anchor="middle">
+<rect x="20" y="352" width="180" height="78" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="110" y="380" font-weight="600">Tool fragmentation</text><text x="110" y="401" fill="var(--mut)">5+ tool categories,</text><text x="110" y="419" fill="var(--mut)">5 output formats</text>
+<rect x="215" y="352" width="180" height="78" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="305" y="380" font-weight="600">Noisy output</text><text x="305" y="401" fill="var(--mut)">duplicates, false</text><text x="305" y="419" fill="var(--mut)">positives [9]</text>
+<rect x="410" y="352" width="180" height="78" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="500" y="380" font-weight="600">No misuse guardrail</text><text x="500" y="401" fill="var(--mut)">scanners run against</text><text x="500" y="419" fill="var(--mut)">any URL</text>
+<rect x="605" y="352" width="180" height="78" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="695" y="380" font-weight="600">English-only reports</text><text x="695" y="401" fill="var(--mut)">unreadable for</text><text x="695" y="419" fill="var(--mut)">decision makers</text>
+<rect x="800" y="352" width="180" height="78" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="890" y="380" font-weight="600">Skills shortage</text><text x="890" y="401" fill="var(--mut)">88% report harm</text><text x="890" y="419" fill="var(--mut)">from it [8]</text>
+</g>
+</svg>
+</div>
+<figcaption><b>Figure 2.8 — Problem tree.</b> Five root causes produce one core problem, whose effects are measurable in breaches, time and money. Each root cause maps to one objective in Section 2.3.</figcaption>
+</figure>
+
+<h3>The five sub-problems, each with its evidence</h3>
+<div class="cards">
+<div class="card"><span class="k r">P1</span><h3>Fragmented tooling</h3><p>Covering code, dependencies, secrets, infrastructure-as-code and the live site needs SAST, SCA, secret, IaC and DAST tools. Each has its own installation, configuration and output format, and none knows what the others found.</p><div class="metric">Measure: <b>5 tool categories, 5 report formats</b> for one application (Figure 2.6).</div></div>
+<div class="card"><span class="k r">P2</span><h3>Noise instead of signal</h3><p>The same flaw is reported by several tools under different names and severities. False positives and poorly presented results are the leading reasons developers abandon static analysis tools, per a widely cited study at ICSE 2013 [9].</p><div class="metric">Measure: duplicate and false findings that developers must triage by hand before any fix starts.</div></div>
+<div class="card"><span class="k r">P3</span><h3>Fixes arrive too late</h3><p>Disclosures grow ~20% a year while remediation slows. Half of organizations carry critical security debt (flaws open longer than a year), and 70% of that comes from third-party code [6].</p><div class="metric">Measure: <b>252-day</b> average fix; only <b>26%</b> of exploited KEV flaws fully fixed [1][6].</div></div>
+<div class="card"><span class="k r">P4</span><h3>No protection against misuse</h3><p>Common open-source scanners will scan any address they are given. Nothing checks that the user owns the target, and nothing stops a scan from reaching internal networks or cloud metadata services (server-side request forgery).</p><div class="metric">Measure: ownership verification steps required by typical open-source DAST tools: <b>none</b>.</div></div>
+<div class="card"><span class="k r">P5</span><h3>Reports nobody in charge can read</h3><p>Findings arrive as long English technical lists. Managers and owners in Arabic-speaking organizations, who approve the budget and the fix, get no clear risk summary in their language, while 88% of security teams already report harm from a skills shortage [8].</p><div class="metric">Measure: share of findings delivered with an executive Arabic summary: typically <b>0%</b>.</div></div>
+</div>
+
+<h3>Today's workflow vs. Sential AI</h3>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1000 470" role="img" aria-label="Before: a developer runs five tools that produce five outputs merged by hand into an English-only report. After: one request passes an authorization gate, a planner, five engines and a normalization stage to produce bilingual reports and SARIF.">
+<defs><marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+<marker id="ah5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--co)"/></marker></defs>
+<text x="250" y="24" text-anchor="middle" font-size="17" font-weight="700">Today: fragmented</text>
+<text x="750" y="24" text-anchor="middle" font-size="17" font-weight="700" fill="var(--co)">With Sential AI: one pipeline</text>
+<line x1="500" y1="10" x2="500" y2="460" stroke="var(--line)" stroke-width="2"/>
+<g font-size="14" text-anchor="middle">
+<rect x="180" y="44" width="140" height="38" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="250" y="68" font-weight="600">Developer</text>
+<g stroke="currentColor" stroke-width="1.4" marker-end="url(#ah4)"><line x1="250" y1="82" x2="70" y2="126"/><line x1="250" y1="82" x2="160" y2="126"/><line x1="250" y1="82" x2="250" y2="126"/><line x1="250" y1="82" x2="340" y2="126"/><line x1="250" y1="82" x2="430" y2="126"/></g>
+<rect x="30" y="128" width="80" height="36" rx="5" fill="var(--bg)" stroke="currentColor"/><text x="70" y="151">DAST</text>
+<rect x="120" y="128" width="80" height="36" rx="5" fill="var(--bg)" stroke="currentColor"/><text x="160" y="151">SAST</text>
+<rect x="210" y="128" width="80" height="36" rx="5" fill="var(--bg)" stroke="currentColor"/><text x="250" y="151">SCA</text>
+<rect x="300" y="128" width="80" height="36" rx="5" fill="var(--bg)" stroke="currentColor"/><text x="340" y="151">Secrets</text>
+<rect x="390" y="128" width="80" height="36" rx="5" fill="var(--bg)" stroke="currentColor"/><text x="430" y="151">IaC</text>
+<g stroke="currentColor" stroke-width="1.4" marker-end="url(#ah4)"><line x1="70" y1="164" x2="70" y2="196"/><line x1="160" y1="164" x2="160" y2="196"/><line x1="250" y1="164" x2="250" y2="196"/><line x1="340" y1="164" x2="340" y2="196"/><line x1="430" y1="164" x2="430" y2="196"/></g>
+<g fill="var(--mut)"><text x="70" y="214">XML</text><text x="160" y="214">JSON</text><text x="250" y="214">table</text><text x="340" y="214">CSV</text><text x="430" y="214">CLI text</text></g>
+<g stroke="currentColor" stroke-width="1.4" marker-end="url(#ah4)"><line x1="70" y1="224" x2="190" y2="266"/><line x1="160" y1="224" x2="220" y2="266"/><line x1="250" y1="224" x2="250" y2="266"/><line x1="340" y1="224" x2="280" y2="266"/><line x1="430" y1="224" x2="310" y2="266"/></g>
+<rect x="110" y="268" width="280" height="46" rx="6" fill="var(--redp)" stroke="var(--red)"/><text x="250" y="297" font-weight="600" fill="var(--red)">Manual merge &amp; triage in a spreadsheet</text>
+<line x1="250" y1="314" x2="250" y2="352" stroke="currentColor" stroke-width="1.4" marker-end="url(#ah4)"/>
+<rect x="110" y="354" width="280" height="46" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="250" y="383" font-weight="600">English-only technical report</text>
+<g fill="var(--red)" font-size="13.5"><text x="250" y="428">duplicates · conflicting severities · no ownership check</text><text x="250" y="448">days of manual work per assessment</text></g>
+</g>
+<g font-size="14" text-anchor="middle">
+<rect x="620" y="44" width="260" height="38" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="750" y="68" font-weight="600">One request: URL and / or code</text>
+<line x1="750" y1="82" x2="750" y2="104" stroke="var(--co)" stroke-width="1.8" marker-end="url(#ah5)"/>
+<rect x="600" y="106" width="300" height="40" rx="6" fill="#1240e0"/><text x="750" y="131" font-weight="600" fill="#fff">Authorization gate + SSRF shield</text>
+<line x1="750" y1="146" x2="750" y2="166" stroke="var(--co)" stroke-width="1.8" marker-end="url(#ah5)"/>
+<rect x="600" y="168" width="300" height="40" rx="6" fill="var(--pale)" stroke="var(--co)"/><text x="750" y="193" font-weight="600">Planner: SAST · DAST · Hybrid</text>
+<g stroke="var(--co)" stroke-width="1.4" marker-end="url(#ah5)"><line x1="628" y1="208" x2="628" y2="228"/><line x1="689" y1="208" x2="689" y2="228"/><line x1="750" y1="208" x2="750" y2="228"/><line x1="811" y1="208" x2="811" y2="228"/><line x1="872" y1="208" x2="872" y2="228"/></g>
+<g font-size="13"><rect x="600" y="230" width="56" height="34" rx="5" fill="var(--bg)" stroke="var(--co)"/><text x="628" y="252">DAST</text>
+<rect x="661" y="230" width="56" height="34" rx="5" fill="var(--bg)" stroke="var(--co)"/><text x="689" y="252">SAST</text>
+<rect x="722" y="230" width="56" height="34" rx="5" fill="var(--bg)" stroke="var(--co)"/><text x="750" y="252">SCA</text>
+<rect x="783" y="230" width="56" height="34" rx="5" fill="var(--bg)" stroke="var(--co)"/><text x="811" y="252">Secrets</text>
+<rect x="844" y="230" width="56" height="34" rx="5" fill="var(--bg)" stroke="var(--co)"/><text x="872" y="252">IaC</text></g>
+<g stroke="var(--co)" stroke-width="1.4" marker-end="url(#ah5)"><line x1="628" y1="264" x2="700" y2="286"/><line x1="689" y1="264" x2="725" y2="286"/><line x1="750" y1="264" x2="750" y2="286"/><line x1="811" y1="264" x2="775" y2="286"/><line x1="872" y1="264" x2="800" y2="286"/></g>
+<rect x="600" y="288" width="300" height="40" rx="6" fill="var(--pale)" stroke="var(--co)"/><text x="750" y="313" font-weight="600">Normalize · deduplicate · CVSS 3.1</text>
+<g stroke="var(--co)" stroke-width="1.4" marker-end="url(#ah5)"><line x1="680" y1="328" x2="647" y2="352"/><line x1="750" y1="328" x2="750" y2="352"/><line x1="820" y1="328" x2="853" y2="352"/></g>
+<g font-size="13"><rect x="600" y="354" width="94" height="46" rx="5" fill="var(--bg)" stroke="var(--co)"/><text x="647" y="374">Executive</text><text x="647" y="392">AR / EN</text>
+<rect x="703" y="354" width="94" height="46" rx="5" fill="var(--bg)" stroke="var(--co)"/><text x="750" y="374">Technical</text><text x="750" y="392">AR / EN</text>
+<rect x="806" y="354" width="94" height="46" rx="5" fill="var(--bg)" stroke="var(--co)"/><text x="853" y="374">SARIF</text><text x="853" y="392">→ CI/CD</text></g>
+<g fill="var(--co)" font-size="13.5"><text x="750" y="428">one finding per root cause · one severity scale</text><text x="750" y="448">legal ownership proof before any live test</text></g>
+</g>
+</svg>
+</div>
+<figcaption><b>Figure 2.9 — Before and after.</b> The difference is not more scanning: it is the gate at the top, the planner that picks the right engines, and the normalization step that turns five outputs into one ranked, bilingual answer.</figcaption>
+</figure>
+</div>
+</section>
+
+<section id="objectives" class="band pale">
+<div class="in">
+<h2>2.3 Objectives: five goals, each answering one root cause</h2>
+<p>Each primary objective is tied to one sub-problem from Section 2.2 and has a measurable success criterion. Status reflects what was built and verified in the GP-1 prototype; targets in the last column are for GP-2.</p>
+
+<div class="tw">
+<table class="stack-t">
+<thead><tr><th>Objective</th><th>Solves</th><th>GP-1 status</th><th>Success criterion (GP-2)</th></tr></thead>
+<tbody>
+<tr><td><b>O1 · Unified assessment pipeline.</b> One request runs SAST, SCA, secret, IaC and DAST engines under three profiles: pure SAST (development), URL DAST (staging / production) and hybrid.</td><td>P1</td><td><span class="chip c-done">Built</span> 12 detection engines + 11 dynamic auditors orchestrated end to end</td><td>All 5 surface categories covered on every eligible scan; profile chosen automatically 100% of the time</td></tr>
+<tr><td><b>O2 · Ethical-use guardrail.</b> No live scan without proof of ownership (DNS TXT record, HTTPS verification file, or an admin-approved written letter), plus a block on private IPs and cloud metadata.</td><td>P4</td><td><span class="chip c-done">Built</span> gate enforced on staging and production scans; admin review is admin-only</td><td>0 unverified production targets scanned; 100% of SSRF test addresses blocked</td></tr>
+<tr><td><b>O3 · Signal over noise.</b> Normalize all findings into one schema, merge duplicates by fingerprint and root cause, validate evidence, score with CVSS 3.1.</td><td>P2</td><td><span class="chip c-part">Partial</span> dedup and CVSS scoring work; precision not yet measured on a labelled benchmark</td><td>Precision ≥ 80% on OWASP Benchmark; ≤ 1 report entry per root cause</td></tr>
+<tr><td><b>O4 · Find it early and completely.</b> Detect seeded weaknesses in code and dependencies before deployment.</td><td>P3</td><td><span class="chip c-part">Baseline</span> 6 of 8 seeded weakness classes detected in a ground-truth test app, including SQL and command injection and vulnerable npm packages</td><td>Recall ≥ 90% on the seeded corpus and OWASP Juice Shop</td></tr>
+<tr><td><b>O5 · Reports for every reader.</b> Executive and technical reports in Arabic and English, plus SARIF 2.1.0 for CI/CD tools.</td><td>P5</td><td><span class="chip c-done">Built</span> 4 report variants + SARIF export generated per scan</td><td>Non-technical reviewers identify the top 3 risks from the Arabic executive report in a usability test</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>Secondary objectives</h3>
+<div class="cards">
+<div class="card"><span class="k">S1</span><h3>AI security copilot</h3><p>Answer questions about a finding in Arabic or English, grounded in the 970-entry CWE knowledge base, with an LLM when a key is configured.</p><span class="chip c-part">Rule-based in GP-1</span></div>
+<div class="card"><span class="k">S2</span><h3>DevSecOps integration</h3><p>SARIF export and a pass / fail security gate so the scan can block a release in GitHub or GitLab pipelines.</p><span class="chip c-done">Built</span></div>
+<div class="card"><span class="k">S3</span><h3>Continuous monitoring &amp; alerts</h3><p>Re-scan registered targets on a schedule and push critical findings to Slack, Teams, Discord or Telegram.</p><span class="chip c-part">Endpoints built; scheduler in GP-2</span></div>
+<div class="card"><span class="k">S4</span><h3>Attack-path insight</h3><p>Show how findings chain into an attack path and simulate which fix removes the most risk.</p><span class="chip c-part">Prototype</span></div>
+</div>
+</div>
+</section>
+
+<section id="scope" class="band">
+<div class="in">
+<h2>2.4 Scope: clear boundaries so GP-2 stays on track</h2>
+<p>The boundary below is deliberately strict. Everything inside it is what the platform tests and reports on; everything outside is either illegal without consent, destructive, or a different discipline that would derail GP-2.</p>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1000 400" role="img" aria-label="Scope boundary: eight in-scope capabilities inside the platform boundary and eight out-of-scope activities outside it.">
+<rect x="210" y="34" width="580" height="340" rx="14" fill="var(--pale)" stroke="var(--co)" stroke-width="2.5"/>
+<text x="500" y="64" text-anchor="middle" font-size="17" font-weight="700" fill="var(--co)">In scope</text>
+<g font-size="14.5">
+<rect x="232" y="82" width="262" height="52" rx="6" fill="var(--bg)" stroke="var(--co)"/><text x="248" y="105" font-weight="600">Live web apps &amp; APIs</text><text x="248" y="124" fill="var(--mut)">staging and production URLs</text>
+<rect x="506" y="82" width="262" height="52" rx="6" fill="var(--bg)" stroke="var(--co)"/><text x="522" y="105" font-weight="600">Source code</text><text x="522" y="124" fill="var(--mut)">ZIP, folder or Git repository</text>
+<rect x="232" y="144" width="262" height="52" rx="6" fill="var(--bg)" stroke="var(--co)"/><text x="248" y="167" font-weight="600">Dependencies</text><text x="248" y="186" fill="var(--mut)">npm, PyPI, Composer, Go, Maven</text>
+<rect x="506" y="144" width="262" height="52" rx="6" fill="var(--bg)" stroke="var(--co)"/><text x="522" y="167" font-weight="600">Secrets in code</text><text x="522" y="186" fill="var(--mut)">keys, tokens, passwords</text>
+<rect x="232" y="206" width="262" height="52" rx="6" fill="var(--bg)" stroke="var(--co)"/><text x="248" y="229" font-weight="600">Infrastructure as code</text><text x="248" y="248" fill="var(--mut)">Dockerfile, Kubernetes, Terraform</text>
+<rect x="506" y="206" width="262" height="52" rx="6" fill="var(--bg)" stroke="var(--co)"/><text x="522" y="229" font-weight="600">Transport &amp; config</text><text x="522" y="248" fill="var(--mut)">TLS, headers, cookies, CORS</text>
+<rect x="232" y="268" width="262" height="52" rx="6" fill="var(--bg)" stroke="var(--co)"/><text x="248" y="291" font-weight="600">Ownership verification</text><text x="248" y="310" fill="var(--mut)">DNS, file, admin-approved letter</text>
+<rect x="506" y="268" width="262" height="52" rx="6" fill="var(--bg)" stroke="var(--co)"/><text x="522" y="291" font-weight="600">Reporting</text><text x="522" y="310" fill="var(--mut)">AR / EN reports, SARIF, CSV</text>
+</g>
+<text x="500" y="356" text-anchor="middle" font-size="14" fill="var(--mut)">Fix guidance only: client code is never changed without approval</text>
+<g font-size="14.5" fill="var(--mut)">
+<text x="105" y="26" text-anchor="middle" font-weight="700" fill="var(--red)">Out of scope</text>
+<g stroke="var(--mut)" stroke-dasharray="5 4" fill="none"><rect x="14" y="44" width="182" height="62" rx="6"/><rect x="14" y="122" width="182" height="62" rx="6"/><rect x="14" y="200" width="182" height="62" rx="6"/><rect x="14" y="278" width="182" height="62" rx="6"/>
+<rect x="804" y="44" width="182" height="62" rx="6"/><rect x="804" y="122" width="182" height="62" rx="6"/><rect x="804" y="200" width="182" height="62" rx="6"/><rect x="804" y="278" width="182" height="62" rx="6"/></g>
+<g text-anchor="middle">
+<text x="105" y="71">Unverified or third-</text><text x="105" y="90">party targets</text>
+<text x="105" y="149">Internal / private</text><text x="105" y="168">networks (SSRF)</text>
+<text x="105" y="227">DoS, load or</text><text x="105" y="246">destructive tests</text>
+<text x="105" y="305">Exploitation beyond</text><text x="105" y="324">proof of the flaw</text>
+<text x="895" y="71">Mobile &amp; desktop</text><text x="895" y="90">binaries</text>
+<text x="895" y="149">Network / OS</text><text x="895" y="168">penetration testing</text>
+<text x="895" y="227">Social engineering</text><text x="895" y="246">&amp; phishing simulation</text>
+<text x="895" y="305">Auto-editing client</text><text x="895" y="324">code without approval</text>
+</g></g>
+</svg>
+</div>
+<figcaption><b>Figure 2.10 — Scope boundary.</b> Eight capabilities inside the boundary, eight activities explicitly outside it. Private networks and unverified targets are not just out of scope: the platform actively blocks them.</figcaption>
+</figure>
+
+<h3>Scope also depends on the environment</h3>
+<p>The same target is tested more gently the closer it is to real users. These limits are enforced by the scan planner, not left to the user.</p>
+<div class="env">
+<div><h3>Development</h3><span class="chip c-done">Pure SAST</span><div class="rps">0</div><div class="src">requests to any live site</div><ul><li>Code, dependency, secret and IaC engines</li><li>All DAST tools switched off automatically</li><li>No ownership proof needed: the user uploads their own code</li></ul></div>
+<div><h3>Staging</h3><span class="chip c-part">DAST or hybrid</span><div class="rps">25 / s</div><div class="src">maximum request rate</div><ul><li>Standard active probing</li><li>Up to 35 pages / 50 requests per crawl</li><li>Ownership proof required</li></ul></div>
+<div><h3>Production</h3><span class="chip c-gp2">Strict safe mode</span><div class="rps">10 / s</div><div class="src">maximum request rate</div><ul><li>Non-destructive probes only</li><li>Up to 20 pages / 30 requests per crawl</li><li>Ownership proof required</li></ul></div>
+</div>
+<p class="src" style="margin-top:8px">Figure 2.11 — Environment-based safety limits, as configured in the GP-1 scan planner.</p>
+
+<h3>Deferred to GP-2, by decision</h3>
+<div class="cards">
+<div class="card"><h3>Distributed scanning</h3><p>Worker queue on Redis / BullMQ for many concurrent scans. GP-1 runs scans in a single Node.js process.</p></div>
+<div class="card"><h3>Benchmark evaluation</h3><p>Precision and recall on OWASP Benchmark and Juice Shop, with an ablation of each engine's contribution.</p></div>
+<div class="card"><h3>LLM reasoning by default</h3><p>Gemini-backed analysis is optional in GP-1; GP-2 measures its accuracy before enabling it for every finding.</p></div>
+</div>
+</div>
+</section>
+
+<section id="users" class="band pale">
+<div class="in">
+<h2>2.5 Target users &amp; stakeholders: who uses the output, and what they need</h2>
+<p>Sential AI serves three hands-on users and protects a fourth group who never log in: the owners of websites that someone might try to scan without permission.</p>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1000 480" role="img" aria-label="Stakeholder ecosystem: eight users and systems around the platform, each edge labelled with what it gives to or gets from Sential AI.">
+<g stroke="var(--co)" stroke-width="1.8">
+<line x1="500" y1="240" x2="500" y2="70"/><line x1="500" y1="240" x2="840" y2="80"/><line x1="500" y1="240" x2="870" y2="240"/><line x1="500" y1="240" x2="840" y2="400"/>
+<line x1="500" y1="240" x2="500" y2="420"/><line x1="500" y1="240" x2="160" y2="400"/><line x1="500" y1="240" x2="130" y2="240"/><line x1="500" y1="240" x2="160" y2="80"/>
+</g>
+<rect x="370" y="198" width="260" height="84" rx="10" fill="#1240e0"/>
+<text x="500" y="234" text-anchor="middle" font-size="19" font-weight="700" fill="#fff">Sential AI</text>
+<text x="500" y="258" text-anchor="middle" font-size="14" fill="#fff">assessment platform</text>
+<g font-size="15" font-weight="600" text-anchor="middle">
+<rect x="415" y="30" width="170" height="40" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="500" y="55">Developer</text>
+<rect x="745" y="44" width="190" height="40" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="840" y="69">AppSec engineer</text>
+<rect x="790" y="220" width="190" height="40" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="885" y="245">Manager / owner</text>
+<rect x="745" y="396" width="190" height="40" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="840" y="421">Platform admin</text>
+<rect x="405" y="420" width="190" height="40" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="500" y="445">Website owner</text>
+<rect x="65" y="396" width="190" height="40" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="160" y="421">CI/CD pipeline</text>
+<rect x="20" y="220" width="190" height="40" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="115" y="245">Alert channels</text>
+<rect x="65" y="44" width="190" height="40" rx="6" fill="var(--bg)" stroke="currentColor"/><text x="160" y="69">Threat-intel feeds</text>
+</g>
+<g font-size="13.5" fill="var(--mut)" text-anchor="middle" style="paint-order:stroke;stroke:var(--pale);stroke-width:6px;stroke-linejoin:round">
+<text x="500" y="112" fill="var(--ink)">code &amp; URL in</text><text x="500" y="130">findings + fix guidance out</text>
+<text x="700" y="128" fill="var(--ink)">scope, test session</text><text x="700" y="146">deduped CVSS evidence</text>
+<text x="690" y="228">Arabic / English</text><text x="690" y="246">executive report</text>
+<text x="690" y="336" fill="var(--ink)">approves letters</text><text x="690" y="354">audit log, users</text>
+<text x="500" y="358" fill="var(--ink)">DNS / file proof</text><text x="500" y="376">protected from abuse</text>
+<text x="305" y="336">SARIF 2.1.0,</text><text x="305" y="354">pass / fail gate</text>
+<text x="310" y="228">critical alerts:</text><text x="310" y="246">Slack, Teams, Telegram</text>
+<text x="305" y="128" fill="var(--ink)">OSV advisories,</text><text x="305" y="146" fill="var(--ink)">970-entry CWE base</text>
+</g>
+</svg>
+</div>
+<figcaption><b>Figure 2.12 — Stakeholder ecosystem.</b> Dark labels are what a party gives the platform; grey labels are what it receives. The website owner is a stakeholder even without an account: the authorization gate exists for them.</figcaption>
+</figure>
+
+<div class="tw">
+<table class="stack-t">
+<thead><tr><th>Stakeholder</th><th>Role</th><th>Core need</th><th>How Sential AI meets it</th></tr></thead>
+<tbody>
+<tr><td><b>Developer</b></td><td>Primary user</td><td>Know exactly which line is vulnerable and how to fix it, without becoming a security expert</td><td>File and line evidence, CWE reference and text fix guidance per finding; scans a ZIP or repository with no server needed</td></tr>
+<tr><td><b>AppSec / security engineer</b></td><td>Primary user</td><td>Trustworthy, de-duplicated findings with severity and proof</td><td>Cross-tool fingerprinting, evidence validation, CVSS 3.1 vectors, CSV and SARIF export</td></tr>
+<tr><td><b>Engineering manager, CTO or business owner</b></td><td>Decision maker</td><td>A clear risk picture in their own language to approve time and budget</td><td>Executive report in Arabic and English with a risk score and top priorities</td></tr>
+<tr><td><b>Platform administrator</b></td><td>Operator</td><td>Control who scans what, and prove it later</td><td>Admin-only review of authorization letters, user management, audit log of every scan</td></tr>
+<tr><td><b>Website owner (third party)</b></td><td>Protected party</td><td>Not to be scanned or attacked without consent</td><td>Ownership verification before any live test; private networks blocked</td></tr>
+<tr><td><b>CI/CD and alerting systems</b></td><td>Downstream systems</td><td>Machine-readable results and a release decision</td><td>SARIF 2.1.0, security-gate endpoint, webhook alerts for critical findings</td></tr>
+<tr><td><b>Faculty supervisors &amp; committee</b></td><td>Academic stakeholder</td><td>Evidence that objectives are measurable and met</td><td>Explicit success criteria (Section 2.3) and a reproducible test suite</td></tr>
+</tbody>
+</table>
+</div>
+
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1000 400" role="img" aria-label="Power and interest grid placing each stakeholder in one of four quadrants.">
+<defs><marker id="ah6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<line x1="90" y1="370" x2="960" y2="370" stroke="currentColor" stroke-width="2" marker-end="url(#ah6)"/>
+<line x1="90" y1="370" x2="90" y2="20" stroke="currentColor" stroke-width="2" marker-end="url(#ah6)"/>
+<text x="525" y="396" text-anchor="middle" font-size="15" font-weight="600">Interest in scan results →</text>
+<text x="30" y="195" text-anchor="middle" font-size="15" font-weight="600" transform="rotate(-90 30 195)">Influence on the project →</text>
+<rect x="100" y="30" width="420" height="160" fill="var(--bg)" stroke="var(--line)"/>
+<rect x="530" y="30" width="420" height="160" fill="var(--pale)" stroke="var(--co)" stroke-width="2"/>
+<rect x="100" y="200" width="420" height="160" fill="var(--bg)" stroke="var(--line)"/>
+<rect x="530" y="200" width="420" height="160" fill="var(--bg)" stroke="var(--line)"/>
+<g font-size="14" font-weight="600" fill="var(--mut)"><text x="116" y="54">Keep satisfied</text><text x="546" y="54" fill="var(--co)">Manage closely</text><text x="116" y="224">Monitor</text><text x="546" y="224">Keep informed</text></g>
+<g font-size="15">
+<circle cx="140" cy="96" r="7" fill="currentColor"/><text x="156" y="101">Website owners (legal consent)</text>
+<circle cx="140" cy="140" r="7" fill="currentColor"/><text x="156" y="145">Hosting &amp; data-protection rules</text>
+<circle cx="570" cy="96" r="7" fill="var(--co)"/><text x="586" y="101">Engineering managers / owners</text>
+<circle cx="570" cy="130" r="7" fill="var(--co)"/><text x="586" y="135">Platform administrators</text>
+<circle cx="570" cy="164" r="7" fill="var(--co)"/><text x="586" y="169">Faculty supervisors &amp; committee</text>
+<circle cx="140" cy="266" r="7" fill="currentColor"/><text x="156" y="271">Open data providers (OSV, NVD)</text>
+<circle cx="140" cy="310" r="7" fill="currentColor"/><text x="156" y="315">Alert channel vendors</text>
+<circle cx="570" cy="266" r="7" fill="currentColor"/><text x="586" y="271">Developers</text>
+<circle cx="570" cy="310" r="7" fill="currentColor"/><text x="586" y="315">AppSec engineers, CI/CD pipelines</text>
+</g>
+</svg>
+</div>
+<figcaption><b>Figure 2.13 — Power / interest grid.</b> Managers, administrators and the academic committee decide whether the project succeeds and are managed closely; developers and security engineers use it daily and are kept informed through the reports.</figcaption>
+</figure>
+
+<h3>Why this project matters</h3>
+<div class="cards">
+<div class="card"><span class="k">Security impact</span><p>Targets the #1 breach entry point (exploited flaws, 31%) at the moment it is cheapest to fix: before and right after deployment.</p></div>
+<div class="card"><span class="k">Regional impact</span><p>Built for the region where a breach costs the second-most in the world ($8.0M), with Arabic reporting that existing tools lack.</p></div>
+<div class="card"><span class="k">Ethical impact</span><p>Makes scanning safe by design: no live test without proof of ownership, so the tool cannot easily be turned against others.</p></div>
+<div class="card"><span class="k">Academic contribution</span><p>An open, reproducible architecture that unifies five analysis techniques under one schema, with measurable criteria for GP-2.</p></div>
+</div>
+</div>
+</section>
+
+<section id="refs" class="band">
+<div class="in">
+<h2>References</h2>
+<ol class="refs">
+<li>Verizon, "2026 Data Breach Investigations Report," May 2026. Coverage of figures: <a href="https://www.verizon.com/about/news/breach%2Dindustry%2Dwide%2Ddbir%2Dfinds">verizon.com</a>, <a href="https://www.techtarget.com/cybersecurity/news/366643420/Verizon-2026-DBIR-6-key-takeaways-for-CISOs">TechTarget</a>, <a href="https://tenable.com/blog/key-findings-from-the-verizon-dbir-2026">Tenable</a>, <a href="https://www.securityweek.com/verizon-dbir-2026-vulnerability-exploitation-overtakes-credential-theft-as-top-breach-vector/">SecurityWeek</a>.</li>
+<li>IBM Security and Ponemon Institute, "Cost of a Data Breach Report 2026." <a href="https://www.ibm.com/reports/data-breach">ibm.com/reports/data-breach</a>.</li>
+<li>IBM Middle East and Africa newsroom, "Cost of a Data Breach 2026: Middle East findings." <a href="https://mea.newsroom.ibm.com/codb-me-findings-2026">mea.newsroom.ibm.com</a>.</li>
+<li>J. Gamblin, "2025 CVE Data Review," Jan. 2026, as reported by The Stack. <a href="https://www.thestack.technology/cves-in-2025-analysis/">thestack.technology</a>; historical counts from CVE.ICU.</li>
+<li>OWASP Foundation, "OWASP Top 10:2025." <a href="https://owasp.org/Top10/2025/0x00_2025-Introduction/">owasp.org/Top10/2025</a>.</li>
+<li>Veracode, "State of Software Security 2025," Feb. 2025. <a href="https://www.veracode.com/press-release/veracode-reveals-half-of-organizations-burdened-by-critical-security-debt/">veracode.com</a>.</li>
+<li>Sonatype, "2026 State of the Software Supply Chain: Open Source Malware." <a href="https://sonatype.com/state-of-the-software-supply-chain/2026/open-source-malware">sonatype.com</a>.</li>
+<li>ISC2, "2025 ISC2 Cybersecurity Workforce Study," Dec. 2025. <a href="https://www.isc2.org/Insights/2025/12/ISC2-publishes-2025-cybersecurity-workforce-study">isc2.org</a>.</li>
+<li>B. Johnson, Y. Song, E. Murphy-Hill and R. Bowdidge, "Why don't software developers use static analysis tools to find bugs?" in Proc. 35th Int. Conf. Software Engineering (ICSE), 2013, pp. 672–681.</li>
+<li>OASIS, "Static Analysis Results Interchange Format (SARIF) Version 2.1.0," 2020.</li>
+<li>FIRST, "Common Vulnerability Scoring System v3.1: Specification Document," 2019.</li>
+<li>CISA, "Known Exploited Vulnerabilities Catalog." <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">cisa.gov</a>.</li>
+</ol>
+<p class="src">Supporting fact for Section 2.1: Sonatype identified more than 454,600 new malicious open-source packages in 2025 alone [7], which is why dependency analysis is a first-class part of the pipeline rather than an add-on.</p>
+<footer style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">Sential AI · Graduation Project 1 · Section 2: Introduction &amp; Problem Definition. Figures 2.1–2.13. GP-1 status statements reflect the prototype as tested in December 2026.</footer>
+</div>
+</section>
+
+<script>
+{
+const rows=[
+['A01','Broken Access Control','Access-control, IDOR and admin-exposure auditors','done'],
+['A02','Security Misconfiguration','Header, cookie and CORS checks; Checkov IaC rules','done'],
+['A03','Software Supply Chain Failures','OSV advisories, Trivy-style and npm audit checks','done'],
+['A04','Cryptographic Failures','TLS handshake and cipher auditor','done'],
+['A05','Injection','Semgrep-style rules, taint tracking, XSS / SSTI / LFI / command probes','done'],
+['A06','Insecure Design','Business-logic intent probes, AI reasoning layer','part'],
+['A07','Authentication Failures','JWT auditor, hardcoded credential detection','part'],
+['A08','Software or Data Integrity Failures','Exposed .git and source-map detection','part'],
+['A09','Security Logging and Alerting Failures','Platform-side alerting only; target logging not tested','gp2'],
+['A10','Mishandling of Exceptional Conditions','Error-leak detection planned','gp2']];
+const lab={done:['c-done','Covered'],part:['c-part','Partial'],gp2:['c-gp2','GP-2']};
+document.getElementById('owasp').innerHTML=rows.map(r=>`<div class="ow"><b>${r[0]}</b><div>${r[1]}<small>${r[2]}</small></div><span class="chip ${lab[r[3]][0]}">${lab[r[3]][1]}</span></div>`).join('');
+}
+</script>
+</body>
+</html>

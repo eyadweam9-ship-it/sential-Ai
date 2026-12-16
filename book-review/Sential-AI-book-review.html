@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Sential AI — مراجعة ملفات الكتاب الأربعة</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; font-size: 10.5pt; line-height: 1.65; color: #1d2433; }
+  h1 { font-size: 20pt; color: #1f3a5f; margin: 0 0 4px; }
+  h2 { font-size: 15pt; color: #1f3a5f; border-bottom: 2px solid #c9d6e8; padding-bottom: 4px; margin-top: 26px; page-break-after: avoid; }
+  h3 { font-size: 12pt; color: #2b4f7e; margin: 18px 0 6px; page-break-after: avoid; }
+  p { margin: 6px 0; }
+  ul, ol { margin: 4px 0 8px; padding-right: 22px; }
+  li { margin: 3px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 9.5pt; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th { background: #1f3a5f; color: #fff; padding: 6px 7px; text-align: right; font-weight: 600; }
+  td { border-bottom: 1px solid #dde4ee; padding: 6px 7px; vertical-align: top; }
+  tr:nth-child(even) td { background: #f6f8fb; }
+  code, .ltr { direction: ltr; unicode-bidi: embed; font-family: Consolas, "Courier New", monospace; font-size: 9pt; background: #eef2f7; padding: 0 3px; border-radius: 3px; }
+  .sub { color: #5b6678; font-size: 10pt; }
+  .box { border: 1px solid #c9d6e8; background: #f4f7fb; border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+  .verdict { border-right: 5px solid; padding: 6px 12px; margin: 8px 0 12px; background: #fafbfd; }
+  .v-red { border-color: #c4452f; } .v-orange { border-color: #e39a2d; } .v-green { border-color: #2a9d77; }
+  .p1 { color: #c4452f; font-weight: 700; white-space: nowrap; }
+  .p2 { color: #c27a12; font-weight: 700; white-space: nowrap; }
+  .p3 { color: #2a7d63; font-weight: 700; white-space: nowrap; }
+  .ok { color: #2a7d63; font-weight: 700; }
+  .bad { color: #c4452f; font-weight: 700; }
+  .warn { color: #c27a12; font-weight: 700; }
+  .pb { page-break-before: always; }
+  .small { font-size: 9pt; color: #5b6678; }
+</style>
+</head>
+<body>
+
+<h1>Sential AI — مراجعة ملفات الكتاب الأربعة</h1>
+<p class="sub">مراجعة كل ملف لوحده: الأخطاء، الكلام اللي محتاج يتضاف، تحليل كل رسمة، والرسومات الناقصة. كل معلومة اتقارنت بالكود الحقيقي في الريبو (commit <code>6dbfd61</code>، 14 ديسمبر 2026).</p>
+
+<div class="box">
+<b>الملفات اللي اتراجعت:</b>
+<ol>
+  <li><code>Sential_AI_3.docx</code>: Chapter 1 Supplement (Survey) + Chapter 2 (Literature Review) + Appendices. فيه 12 رسمة.</li>
+  <li><code>Sential AI — part4.docx</code>: Chapter 3 (System Analysis &amp; Requirements). فيه رسمتين.</li>
+  <li><code>Part5_Methodology_and_Architecture.pdf</code>: "Chapter 5" (Methodology &amp; Architecture). 8 صفحات و10 رسومات.</li>
+  <li><code>SentialAI_Part6_Finall.docx</code>: حزمة رسومات (5 رسومات) + جدول Tech Stack + فقرة Methodology.</li>
+</ol>
+<b>معنى الأولوية:</b> <span class="p1">P1</span> غلط لازم يتصلح قبل التسليم (معلومة مش مطابقة للكود أو تناقض) · <span class="p2">P2</span> ناقص ومهم للمناقشة · <span class="p3">P3</span> تحسين في الشكل أو الصياغة.
+</div>
+
+<h3>الخلاصة في سطور</h3>
+<table>
+<tr><th>الملف</th><th>الحالة</th><th>أهم حاجة</th></tr>
+<tr><td>Sential_AI_3 (Ch1 Sup + Ch2)</td><td class="ok">كويس</td><td>صياغة حذرة ومراجع قوية. محتاج تصليح رسومات قليلة وملفات مستشهد بيها مش موجودة.</td></tr>
+<tr><td>Part4 (Ch3)</td><td class="warn">محتاج تعديلات</td><td>أرقام وادعاءات من غير دليل (95%، 70%، "19 of 19"، "970+") وبتناقض Chapter 2.</td></tr>
+<tr><td>Part5 (Ch5)</td><td class="bad">لازم يتكتب تاني</td><td>بيوصف نظام تاني: Python/FastAPI/SQLAlchemy وجداول مش موجودة، فالـ ERD والـ DFD غلط من الأساس.</td></tr>
+<tr><td>Part6 (رسومات)</td><td class="warn">محتاج تعديلات</td><td>الرسومات أقرب للحقيقة بس فيها أخطاء، ومش متربوطة بفصل ولا ليها أرقام، ومكررة مع Part5 بمحتوى مختلف.</td></tr>
+</table>
+
+<!-- ================= CROSS-FILE ================= -->
+<h2>0) مشاكل مشتركة بين الأربع ملفات</h2>
+<table>
+<tr><th style="width:8%">#</th><th>المشكلة</th><th>التصليح المطلوب</th><th style="width:8%">أولوية</th></tr>
+<tr><td>X1</td><td><b>ترقيم الفصول متلخبط.</b> Part4 هو Chapter 3. Part5 مكتوب عليه "Chapter 5" وبيقول "requirements of Chapter 4" و"Section 4.5" و"NFR-4"، مع إن المتطلبات في Chapter 3 ومفيش NFR IDs أصلاً. وحسب Appendix D، الـ Design المفروض يبقى Chapter 4.</td><td>اعتمدوا الهيكل: <span dir="ltr">Ch3 Requirements → Ch4 Design &amp; Architecture → Ch5 Implementation &amp; Methodology</span>. وصلحوا كل الإحالات: Section 4.5 تبقى 3.5، و"Chapter 4" تبقى Chapter 3.</td><td class="p1">P1</td></tr>
+<tr><td>X2</td><td><b>نفس الرسمة متكررة بمحتوى مختلف.</b> Sequence و State و 7-Step flow و Architecture موجودين في Part5 وفي Part6، والنسختين مش زي بعض (مثلاً الـ State في Part5 فيها RUNNING→FAILED، وفي Part6 مش موجودة).</td><td>نسخة واحدة بس لكل رسمة، تتحط في فصل واحد ويتشار ليها برقمها في الباقي.</td><td class="p1">P1</td></tr>
+<tr><td>X3</td><td><b>الأرقام مش ثابتة.</b> الـ KB مكتوبة "970+" في Ch3 و Part6، و"970" في Ch2. الحقيقي <b>970 بالظبط</b>، وكل entry ليه CWE ID مختلف (970 ID فريد). المحركات مكتوبة "33 custom engines" مرة و"45+ engines" مرة.</td><td>اكتبوا 970 في كل مكان. والمحركات: يا إما قايمة متعدّة في Appendix، يا إما "12 integrated tools + specialized auditors" من غير رقم.</td><td class="p1">P1</td></tr>
+<tr><td>X4</td><td><b>تناقض في الادعاءات.</b> Ch2 بيقول صراحة "No detection rate, false-positive reduction or superiority is claimed". وCh3 بيحط 95% و70% و500ms كأهداف وبيكتب "Achieved".</td><td>Ch3 يمشي على قاعدة Ch2: أي رقم مش متقاس يتكتب "GP-2 target (not yet measured)".</td><td class="p1">P1</td></tr>
+<tr><td>X5</td><td><b>اسم المشروع ووصفه.</b> Ch3 عنوانه "Autonomous Multi-Tool…"، وCh2 بيقول إن Sential مش autonomous (الـ Autonomous/agentic في المصفوفة "—").</td><td>عنوان واحد في كل الملفات، مثلاً "AI-Assisted Multi-Tool Application Security Assessment Platform".</td><td class="p1">P1</td></tr>
+<tr><td>X6</td><td><b>ستايل الرسومات مختلف</b> في كل ملف (بيج minimal في Ch3، كحلي بمربعات في Part6 و Ch2، وبنفسجي في Part5).</td><td>ستايل واحد (ألوان وخط وشكل أسهم) لكل الكتاب.</td><td class="p3">P3</td></tr>
+<tr><td>X7</td><td><b>ميزات جديدة في الكود مش مذكورة في أي فصل:</b> المراجعة البشرية (Human review: <code>reviewedBy/reviewNotes</code> + <code>FalsePositiveSignature</code> اللي بتخفي نفس الـ false positive في السكانات الجاية)، ومشروع بيتعمل أوتوماتيك لكل target، والأدوات اللي الـ OS بيمنعها بتطلع SKIPPED بدل FAILED.</td><td>تتضاف في Ch3 (FR + Use case) وفي Ch4/5 (التصميم).</td><td class="p2">P2</td></tr>
+<tr><td>X8</td><td><b>الفصول الناقصة من الكتاب كله:</b> Chapter 1 Introduction (مش ضمن الأربعة)، Chapter 6 Testing، Chapter 7 Results، Chapter 8 Conclusion.</td><td>شوفوا الجزء 5 تحت.</td><td class="p2">P2</td></tr>
+</table>
+
+<!-- ================= FILE 1 ================= -->
+<h2 class="pb">1) Sential_AI_3.docx: Ch1 Supplement + Chapter 2 + Appendices</h2>
+<div class="verdict v-green"><b>الحكم:</b> أقوى ملف. الأدلة متقسمة صح (survey ≠ تقييم Sential)، والمراجع حديثة، والصياغة مش مبالغة. المشاكل فيه إن الريبو اتغير بعد ما اتكتب، وفيه كام رسمة متناقضة مع الجداول.</div>
+
+<h3>1.1 الأخطاء</h3>
+<table>
+<tr><th>المكان</th><th>المكتوب</th><th>الصح / التصليح</th><th>أولوية</th></tr>
+<tr><td>Appendix A + Table 2.3/2.4 + 2.2.3</td><td>بيستشهد بـ <code>delta-scanner.service.ts</code> و <code>security-evolution.service.ts</code> و <code>vulnerability-chain.service.ts</code> و <code>tests/deep-cors-postmessage.test.cjs</code></td><td>الملفات دي <b>مش موجودة</b> في الريبو. الموجود: <code>scan-diff.service.ts</code>، والدالة <code>compareWithPreviousScan</code> في <code>findings-deduplication.service.ts</code>، و <code>correlation.service.ts</code>، و <code>attack-graph.service.ts</code>، والاختبارات في <code>test/scanner.test.ts</code> و <code>scripts/test-advanced-tracks.js</code> و <code>scripts/test-new-engines.js</code>. صلحوا المسارات أو احذفوا السطور.</td><td class="p1">P1</td></tr>
+<tr><td>2.1.6.4</td><td>"For deployment the project should therefore add archive checks (size limits, path-traversal and symbolic-link checks)… These are requirements for GP-2, not current features."</td><td><b>قديم.</b> <code>src/scanner/safe-extract.ts</code> دلوقتي بيحمي من Zip-Slip (path traversal) و Zip-Bomb (حجم) وبيتجاهل الـ symlinks. اكتبوا إن ده Implemented، والباقي (container isolation، egress limits، مسح الـ sources بعد السكان) لسه GP-2.</td><td class="p1">P1</td></tr>
+<tr><td>2.1.7.2 + Table 2.3</td><td>"fixed rules group related occurrences for selected classes, such as SQL injection by endpoint or command injection by file"</td><td>صح، بس فيه قاعدة جديدة: أي نتايج من نفس الـ rule في نفس الملف بتتجمع في finding واحد بجدول occurrences (مثلاً XPath في 4 سطور بقت finding واحد). ضيفوا جملة عن ده.</td><td class="p3">P3</td></tr>
+<tr><td>Appendix D</td><td>عنوانه "Alignment with the Fuelify Reference" وفيه "The supplied Fuelify thesis…"</td><td>ده كلام داخلي للتيم ومينفعش يبقى في الكتاب النهائي. غيّروا العنوان لـ "Full Thesis Outline" واحذفوا ذكر Fuelify.</td><td class="p1">P1</td></tr>
+<tr><td>Appendix D (عمود Status)</td><td>"3. System Analysis… To be written"، "4. Design… To be completed"</td><td>Ch3 اتكتب (Part4). حدثوا عمود الـ Status، أو احذفوا العمود من النسخة النهائية.</td><td class="p2">P2</td></tr>
+<tr><td>Table 2.3: Bilingual reporting</td><td>"with SARIF and CSV export"</td><td>صح، بس Ch3 بيقول HTML/PDF/SARIF من غير CSV. وحّدوا القايمة في الفصلين: HTML, PDF, SARIF 2.1.0, CSV, JSON.</td><td class="p2">P2</td></tr>
+<tr><td>Table 2.3: Rescan, regression, alerts</td><td>"Planned (GP-2)"</td><td>رسمة 2.8 كاتبة "alerts (early)" في GP-1، وفيه <code>omnichannel-alerts.service.ts</code> في الكود. وحّدوها: "Alerts: Partial"، و"Rescan / regression: Planned".</td><td class="p2">P2</td></tr>
+<tr><td>S.2.2 + S.2.4</td><td>"sample size is not given in the extract we reviewed"</td><td>هاتوا التقرير كامل واكتبوا حجم العينة. لو مش موجود، اكتبوا "not reported by the publisher".</td><td class="p3">P3</td></tr>
+<tr><td>2.1.6.3</td><td>"The prototype has a testing shortcut that accepts local and demo hostnames"</td><td>صح، بس دلوقتي الـ shortcut ده شغال بس لما <code>DEMO_MODE=true</code> ولدومينات demo وهمية. اكتبوا الشرط ده.</td><td class="p3">P3</td></tr>
+</table>
+
+<h3>1.2 الكلام اللي محتاج يتضاف</h3>
+<ul>
+  <li><span class="p2">P2</span> <b>Human-in-the-loop triage</b> في 2.1.7.3: المراجع يقدر يعلّم الـ finding كـ Confirmed أو False positive أو Needs review، والـ fingerprint بيتحفظ في <code>FalsePositiveSignature</code> عشان نفس النتيجة تتخفى في السكانات الجاية. ده رد مباشر على مشكلة "noise" اللي في الـ surveys.</li>
+  <li><span class="p2">P2</span> صف جديد في Table 2.2: "Human review / triage workflow" (DefectDojo ✓، Sential ✓ أو P، والباقي N/D).</li>
+  <li><span class="p2">P2</span> <b>S.4 Questionnaire:</b> لو تقدروا توزعوه قبل المناقشة ولو على 15 أو 20 شخص، ضيفوا النتايج في S.4. هتبقى أقوى بكتير من "Not Yet Administered".</li>
+  <li><span class="p3">P3</span> جملة في 2.1.4 إن الأدوات اللي الـ OS بيمنعها (زي Smart App Control) بتتسجل SKIPPED مش FAILED. ده بيدعم نقطة "Record timeouts, crashes, skipped checks" في 2.4.3.</li>
+  <li><span class="p3">P3</span> الـ Contents محتاجة أرقام صفحات.</li>
+</ul>
+
+<h3>1.3 تحليل الرسومات (12 رسمة)</h3>
+<table>
+<tr><th style="width:12%">الرسمة</th><th style="width:12%">الحكم</th><th>التحليل والتصليح</th></tr>
+<tr><td>Fig S.1: Black Duck</td><td class="ok">سليمة</td><td>الأرقام مطابقة للنص (71، 81، 45.56، 61.64، 27)، والـ source note واضح. ملاحظة: الـ label "(false positives / duplicates)" اتأكدوا إنه نفس صياغة التقرير.</td></tr>
+<tr><td>Fig S.2: Latio</td><td class="ok">سليمة</td><td>مطابقة للنص (52/51/49 + ترتيب الست features).</td></tr>
+<tr><td>Fig S.3: Mend.io</td><td class="warn">تتعدل</td><td>(1) فيه لونين (كحلي وأحمر) من غير legend، وضيفوا legend زي "Productivity / Security workload". (2) فيه أرقام في الرسمة مش في النص (84%، 72%، 77% applications)، فاتأكدوا منها من التقرير الأصلي.</td></tr>
+<tr><td>Fig 2.1: Evidence layers</td><td class="warn">شكل</td><td>الفكرة صح. سطر "normalized findings, evidence, severity, provenance" طالع بره حدود المربع، فكبّروا المربع أو قسّموا السطر.</td></tr>
+<tr><td>Fig 2.2: SAST vs DAST</td><td class="ok">سليمة</td><td>كويسة. ممكن تضيفوا تحت كل profile الأدوات بتاعته.</td></tr>
+<tr><td>Fig 2.3: Layered authorization</td><td class="warn">تتعدل</td><td>(1) "included / excluded paths" طالع بره المربع. (2) الأسهم الخارجة من "Gate decision" مفيهاش labels: حطوا "Yes" على السهم الأخضر و"No" على الأحمر. (3) ضيفوا إن الموافقة صالحة 30 يوم (<code>AUTHORIZATION_TTL_DAYS = 30</code>)، وإن الـ Development / SAST مش بيعدي على الـ gate.</td></tr>
+<tr><td>Fig 2.4: Trust boundaries</td><td class="warn">شكل</td><td>كلمة "execution boundary" راكبة على العنوان الفرعي، و"API and control plane" لازقة في حدود المربع. اقترح كمان تضيفوا مربع "Database (SQLite)" و"External AI (Gemini)" لأنهم trust boundaries برضه.</td></tr>
+<tr><td>Fig 2.5: Finding lifecycle</td><td class="bad">تتصلح</td><td>الـ legend بيقول "Solid = implemented in GP-1 (remediation partly)"، بس مربع Remediate مرسوم <b>dashed</b>، وده تناقض. يا إما Remediate يبقى نص solid/نص dashed، يا إما legend تالت لـ "Partial". وكمان Validate مرسوم solid مع إن Table 2.4 بيقول Partial.</td></tr>
+<tr><td>Fig 2.6: Capability map</td><td class="bad">تتصلح</td><td>عمود Sential، صف "SAST and DAST correlated in one platform" عليه <b>✓</b>، وTable 2.2 بيقول <b>P</b>. خلوها P في الرسمة.</td></tr>
+<tr><td>Fig 2.7: Gap → response</td><td class="ok">سليمة</td><td>مطابقة لـ Table 2.3. لو ضفتوا Human review، ضيفوه صف هنا.</td></tr>
+<tr><td>Fig 2.8: GP-1 → GP-2</td><td class="warn">تتعدل</td><td>"Scan comparison, delta, alerts (early)" في GP-1، و"Alerts when issues appear" في GP-2، وTable 2.3 بيقول alerts Planned. وحّدوها. وضيفوا "Human review" في GP-1.</td></tr>
+<tr><td>Fig 2.9: Evaluation pipeline</td><td class="bad">تتصلح</td><td>الترتيب غلط: Ground truth جاي <b>بعد</b> Controlled scans، والنص (2.4.2) بيقول "Ground truth is prepared before scanning"، والمربع نفسه مكتوب فيه "recorded first". الترتيب الصح: <span dir="ltr">Benchmark set → Ground truth → Controlled scans → Metrics → Analysis</span>.</td></tr>
+</table>
+
+<h3>1.4 رسومات مقترح تتضاف</h3>
+<ul>
+  <li><span class="p3">P3</span> مفيش رسمة ناقصة ضروري في الفصل ده. ممكن تضيفوا رسمة Taxonomy (SAST / DAST / SCA / Secrets / IaC) وتحت كل واحدة الأدوات الـ 12، وده بيحل محل Table 2.1 بشكل أوضح.</li>
+</ul>
+
+<!-- ================= FILE 2 ================= -->
+<h2 class="pb">2) Sential AI — part4.docx: Chapter 3 (System Analysis &amp; Requirements)</h2>
+<div class="verdict v-orange"><b>الحكم:</b> الهيكل كويس (User FR، System FR، NFR، Use case، User stories، Data sources، Metrics). المشكلة إن فيه أرقام وادعاءات من غير دليل بتناقض Ch2، وحاجات مش موجودة في الكود، وفيه أجزاء ناقصة: NFR IDs، traceability، use case descriptions، و activity diagram.</div>
+
+<h3>2.1 الأخطاء</h3>
+<table>
+<tr><th>المكان</th><th>المكتوب</th><th>الصح / التصليح</th><th>أولوية</th></tr>
+<tr><td>العنوان الفرعي</td><td>"Autonomous Multi-Tool Web &amp; Code Security Assessment Platform"</td><td>شيلوا "Autonomous" (شوفوا X5).</td><td class="p1">P1</td></tr>
+<tr><td>Table 3.3</td><td>"Achieved: 100% (19 of 19 test suites: 7 security-intelligence suites and 12 suites…)"</td><td><code>npm test</code> الحقيقي ملف واحد <code>test/scanner.test.ts</code> فيه <b>21 test</b> وكلهم بيعدوا (آخر تشغيل على commit <code>6dbfd61</code>). اكتبوا "21/21 automated tests pass (test/scanner.test.ts, commit 6dbfd61)". ولو فيه suites تانية في <code>scripts/</code>، شغلوها وسجلوا النتيجة الأول.</td><td class="p1">P1</td></tr>
+<tr><td>3.2.2 / 3.2.3 / Table 3.3</td><td>"under 500 ms"، "cut repeated scans by about 70%"، "removing 95% of false alarms"</td><td>مفيش أي قياس للأرقام دي. يا إما تتشال، يا إما تتكتب صراحة "GP-2 target, not yet measured" (زي ما Ch2 بيعمل). متكتبوش 95% كـ requirement.</td><td class="p1">P1</td></tr>
+<tr><td>3.4 + FR-27 + Table 3.3 + Fig 3.2</td><td>"more than 970 entries"، "an entry means one record… not one unique CWE weakness"</td><td>الـ KB فيها <b>970 entry بالظبط وكلهم CWE IDs مختلفة</b>، فالشرح ده غلط. اكتبوا "970 records, one per CWE ID". والفرق مع الـ 956 بتاعة CWE 5.0 سببه إن فيه IDs مش "weaknesses" في نسخة 5.0 (categories أو deprecated)، وده Ch2 شارحه صح.</td><td class="p1">P1</td></tr>
+<tr><td>FR-20</td><td>"Run 33 custom engines: 21 native security auditors … and 12 performance, reconnaissance, and filtering engines"</td><td>مفيش قايمة بالـ 33 في أي مكان. يا إما Appendix فيه أسماء الملفات (sqli-auditor، ssti-auditor، lfi-cmd-auditor، ssrf-auditor، jwt-auditor، graphql-auditor، idor-auditor، cloud-leak-auditor، ssl-cipher-auditor، prototype-pollution، form-fuzzer، js-ast-scraper…)، يا إما تشيلوا الرقم.</td><td class="p1">P1</td></tr>
+<tr><td>FR-21 + 3.2.2</td><td>"pooled browser cluster"</td><td>مفيش browser pool في الكود (مفيش puppeteer-cluster في <code>package.json</code>). الموجود queue (<code>src/queue/scan.queue.ts</code>) وكروولر بيشغّل Chromium headless. اكتبوا "a task queue and a headless-browser crawler".</td><td class="p1">P1</td></tr>
+<tr><td>FR-23 + US-12</td><td>"incremental delta scanning so that repeated scans skip unchanged content"</td><td>الكود بيقارن نتايج السكان بالسكان اللي قبله (<code>compareWithPreviousScan</code> و <code>scan-diff.service.ts</code>)، بس مفيش دليل إنه بيـ"skip unchanged content". اكتبوا "compare each scan with the previous one (new / fixed / persisting findings)"، أو حطوها Partial.</td><td class="p1">P1</td></tr>
+<tr><td>3.1.1.7 + FR-31/32</td><td>"HTML, PDF, and SARIF 2.1.0"</td><td>ضيفوا CSV و JSON عشان يبقى زي Ch2.</td><td class="p2">P2</td></tr>
+<tr><td>3.3.1 (نص الـ use case)</td><td>"The automated 45+ engines"</td><td>رقم تالت مختلف (12+33=45). اكتبوا "the integrated tools and auditors".</td><td class="p1">P1</td></tr>
+<tr><td>Fig 3.1 / 3.2 source</td><td>"Source: Sential AI GP-1 Defense Book [1]"</td><td>الكتاب بيستشهد بنفسه. الرسومات بتاعتكم يتكتب تحتها "Source: prepared by the authors". والمرجع [1] احذفوه من قايمة المراجع.</td><td class="p2">P2</td></tr>
+<tr><td>3.1.1.4 + FR-14</td><td>"A Development target always uses the pure SAST profile"</td><td class="ok">صح ومطابق للكود (<code>scan-planner.service.ts</code>). سيبوه.</td><td></td></tr>
+<tr><td>FR-2 / FR-3</td><td>bcrypt و JWT</td><td>صح. ضيفوا التفاصيل: JWT صالح 24 ساعة للمستخدم و12 ساعة للأدمن، والمكتبة <code>bcryptjs</code>.</td><td class="p3">P3</td></tr>
+</table>
+
+<h3>2.2 الكلام اللي محتاج يتضاف</h3>
+<ul>
+  <li><span class="p1">P1</span> <b>NFR IDs:</b> رقموا الـ NFRs (NFR-1 Security … NFR-8 Portability)، لأن Part5 بيشاور على "NFR-4" ومش لاقيه.</li>
+  <li><span class="p2">P2</span> <b>FRs جديدة للميزات اللي في الكود:</b>
+    <ul>
+      <li>FR: "Automatically file every scan under a project named after its target; reuse the project for later scans of the same target" (مفيش اختيار project يدوي).</li>
+      <li>FR: "Allow a reviewer to mark a finding as Confirmed, False positive, Muted or Needs review, with notes and reviewer name".</li>
+      <li>FR: "Remember fingerprints of findings marked as false positives and auto-suppress them in later scans" (<code>FalsePositiveSignature</code>).</li>
+      <li>FR: "Group findings of the same rule in the same file into one finding with an occurrences table".</li>
+      <li>FR: "Report tools that cannot run on the host (blocked by the OS or not installed) as SKIPPED, not FAILED".</li>
+      <li>FR: "Expire target authorization after 30 days and require re-verification".</li>
+    </ul>
+  </li>
+  <li><span class="p2">P2</span> <b>Stakeholders section</b> (Appendix D بيطلبها): Developer، Security engineer، Team lead، Admin، Supervisor/University.</li>
+  <li><span class="p2">P2</span> <b>Use case descriptions</b> لأهم 3 أو 4 use cases (Launch scan، Verify ownership، Review finding، Approve letter) بالشكل الأكاديمي: Actor، Pre-conditions، Main flow، Alternative flows، Post-conditions.</li>
+  <li><span class="p2">P2</span> <b>Requirements Traceability Matrix:</b> جدول FR ↔ US ↔ ملف في الكود ↔ test.</li>
+  <li><span class="p2">P2</span> <b>Constraints &amp; Assumptions:</b> بيشتغل على جهاز واحد، والأدوات الخارجية لازم تبقى متسطبة، والـ AI اختياري (Gemini بيشتغل بس لو فيه API key، وإلا fallback للـ knowledge base)، وSQLite.</li>
+  <li><span class="p3">P3</span> US جديدة: "As a reviewer, I want to mark a finding as a false positive so it does not come back in later scans".</li>
+</ul>
+
+<h3>2.3 تحليل الرسومات (2)</h3>
+<table>
+<tr><th style="width:14%">الرسمة</th><th style="width:12%">الحكم</th><th>التحليل والتصليح</th></tr>
+<tr><td>Fig 3.1: Use case</td><td class="warn">تتعدل</td><td>
+(1) مفيش <code>&lt;&lt;include&gt;&gt;</code> بين "Run SAST/DAST/Hybrid scan" و"Verify ownership"، ولا <code>&lt;&lt;extend&gt;&gt;</code> لأن الـ Dev scan مش محتاجه. ضيفوهم، لأن دي أهم فكرة في المشروع.<br>
+(2) ناقص use cases: "Review / triage finding (mark FP)"، "View scan history &amp; projects"، "Rescan / compare scans".<br>
+(3) ناقص actor خارجي: <b>Google Gemini</b> (مربوط بـ Consult AI Copilot)، و<b>Target system</b>.<br>
+(4) "Tools and Orchestrator" مربوط بـ "Export reports" و"Consult AI Copilot"، وده محتاج تبرير. الـ Copilot مربوط بـ Gemini مش بالـ Orchestrator.<br>
+(5) العنوان "Users scan, admins authorize, engines execute" شيلوه، لأن الـ caption كفاية.</td></tr>
+<tr><td>Fig 3.2: KB vs CWE</td><td class="bad">تتصلح</td><td>غيّروا "970+" لـ <b>970</b>. والعنوان "are different counts" بيوحي إن الـ entries مش CWEs، والحقيقة إنهم 970 CWE ID. غيروا العنوان لـ "Knowledge-base CWE records compared with public CWE counts"، وضيفوا note إن الفرق مع 956 سببه نسخة الكتالوج.</td></tr>
+</table>
+
+<h3>2.4 رسومات مقترح تتضاف</h3>
+<ul>
+  <li><span class="p2">P2</span> <b>Activity Diagram: Launch Scan</b>: اختيار البيئة. لو Development: SAST مباشرة. لو Staging/Production: <span dir="ltr">Authorization gate (DNS / File / Letter)</span>، ولو مرفوض: Blocked، ولو مقبول: <span dir="ltr">Plan profile → Run tools → Results</span>.</li>
+  <li><span class="p2">P2</span> <b>Activity Diagram: Finding triage</b>: Finding جديد، بعدين Review، والنتيجة: Confirmed أو False positive (والـ signature يتحفظ) أو Needs review.</li>
+  <li><span class="p3">P3</span> <b>Requirements traceability</b> كجدول مش رسمة.</li>
+</ul>
+
+<!-- ================= FILE 3 ================= -->
+<h2 class="pb">3) Part5_Methodology_and_Architecture.pdf: "Chapter 5"</h2>
+<div class="verdict v-red"><b>الحكم:</b> لازم يتكتب من جديد. أغلب المحتوى بيوصف نظام مختلف عن الكود (Python و FastAPI و SQLAlchemy وجداول مش موجودة). لو الدكتور فتح الريبو هيلاقي التناقض فورًا. الأفكار الكويسة اللي ممكن تتساب: الـ Baseline في 5.3.1، والـ Experimentation plan في 5.3.3، وفكرة الـ layers.</div>
+
+<h3>3.1 الأخطاء</h3>
+<table>
+<tr><th>المكان</th><th>المكتوب</th><th>الصح من الكود</th><th>أولوية</th></tr>
+<tr><td>5.4 Tech stack</td><td>Python, FastAPI, Pydantic · SQLAlchemy, SQLite · Reporting: JSON and PDF</td><td><b>Node.js + TypeScript + Express 5</b> · <b>Prisma 5 + SQLite</b> · Auth: <code>jsonwebtoken</code> + <code>bcryptjs</code> + <code>express-rate-limit</code> · Frontend: Vanilla JS SPA · AI: Google Gemini (<code>gemini-1.5-flash</code>، اختياري) + KB محلي · Reports: HTML, PDF, SARIF 2.1.0, CSV, JSON. وGP-2: PostgreSQL + Redis/BullMQ + Docker (زي ما Ch3 كاتب).</td><td class="p1">P1</td></tr>
+<tr><td>Fig 5.1 (Data and AI Layer)</td><td>"SQLAlchemy ORM"</td><td>"Prisma ORM".</td><td class="p1">P1</td></tr>
+<tr><td>5.2.1 + 5.6 + Fig 5.5</td><td>جداول: users, projects, applications, endpoints, assessments, assessment_configs, observations, findings, finding_occurrences, finding_evidence, source_files, source_locations, verification_runs, reports</td><td>الجداول الحقيقية (16 model في <code>prisma/schema.prisma</code>):<br><code>User, Project, Target, AuthorizationVerification, Scan, ScanTask, ToolExecution, Finding, FindingEvidence, FindingOccurrence, AIAnalysis, Report, ScanConfiguration, FalsePositiveSignature, AuditLog, Vulnerability (legacy)</code>.<br>مفيش applications ولا endpoints ولا observations ولا source_files ولا source_locations ولا verification_runs.</td><td class="p1">P1</td></tr>
+<tr><td>5.2 Deduplication</td><td>"Findings are merged per application by normalized title and category"</td><td>الدمج على 3 مراحل (<code>deduplicateScanFindings</code>): (1) <b>SHA-256 fingerprint</b> للنتايج المتطابقة. (2) <b>Root-cause grouping</b> بقواعد (نوع الثغرة + endpoint/ملف، أو نفس الـ rule في نفس الملف). (3) <b>Correlation</b> بين الأدوات. التكرار بيتحفظ في <code>FindingOccurrence</code> والدليل في <code>FindingEvidence</code>.</td><td class="p1">P1</td></tr>
+<tr><td>5.2 Sanitization</td><td>"redacted before evidence is stored in sanitized_details"</td><td>مفيش عمود بالاسم ده. الـ redaction بتحصل في <code>sanitizeEvidence()</code> (<code>findings-normalizer.service.ts</code>) قبل ما يتحفظ في <code>FindingEvidence.rawSnippet / evidenceSummary</code>.</td><td class="p1">P1</td></tr>
+<tr><td>5.3.2 Scoring</td><td><code>max(0, 100 − (25C + 15H + 8M + 2L))</code></td><td>الكود: <code>100 − (25C + 15H + 8M + <b>3</b>L)</code> وأقل قيمة <b>15</b> مش 0 (<code>scan.routes.ts</code> و <code>findings.routes.ts</code>). <span class="warn">تنبيه للكود:</span> فيه معادلات تانية مختلفة في <code>ai-analysis.service.ts</code> (30/15/5) و <code>dual-report.service.ts</code> (25/15/5، أقل قيمة 10). لازم التيم يوحدها في الكود، وبعدين يكتبوا المعادلة الواحدة.</td><td class="p1">P1</td></tr>
+<tr><td>5.3.2 Live Verify</td><td>"Re-runs the original check… Closes a finding only when the probe confirms the fix"</td><td>مش موجود في الكود. ده GP-2 (Rescan / fix verification). يتشال من GP-1 أو يتعلم Planned.</td><td class="p1">P1</td></tr>
+<tr><td>5.3.2 Assessment runner</td><td>"Full DAST, Passive, API, or SAST profiles"</td><td>الـ profiles الحقيقية 3: <code>PURE_SAST</code>، <code>URL_BASED_DAST</code>، <code>HYBRID_DAST_SAST</code> (<code>scan-planner.service.ts</code>).</td><td class="p1">P1</td></tr>
+<tr><td>5.3.3</td><td>"as defined in Section 4.5"</td><td>Section 3.5.</td><td class="p1">P1</td></tr>
+<tr><td>المقدمة</td><td>"requirements of Chapter 4"</td><td>Chapter 3.</td><td class="p1">P1</td></tr>
+<tr><td>5.1</td><td>"(NFR-4)"</td><td>مفيش NFR-4 في Ch3. رقموا الـ NFRs الأول (شوفوا 2.2).</td><td class="p1">P1</td></tr>
+<tr><td>5.10 API table</td><td>3 route groups بس</td><td>الحقيقي 9: <code>/api/auth</code>, <code>/api/admin</code>, <code>/api/projects</code>, <code>/api/authorization</code>, <code>/api/scans</code>, <code>/api/findings</code>, <code>/api/reports</code>, <code>/api/threat-intel</code>, <code>/api/ai</code>. اكتبوهم كلهم ومعاهم الـ middleware (JWT, admin-only, rate-limit).</td><td class="p2">P2</td></tr>
+</table>
+
+<h3>3.2 تحليل الرسومات (10)</h3>
+<table>
+<tr><th style="width:15%">الرسمة</th><th style="width:12%">الحكم</th><th>التحليل والتصليح</th></tr>
+<tr><td>Fig 5.1: Layered architecture</td><td class="warn">تتعدل</td><td>الطبقات منطقية، بس: (1) غيّروا SQLAlchemy لـ Prisma. (2) ضيفوا "Tool adapters (12)" تحت Assessment layer. (3) الأسهم كلها لتحت، فمفيش رجوع للنتايج. ضيفوا سهم رجوع أو اعملوها component diagram.</td></tr>
+<tr><td>Fig 5.2: Pipeline (6 stages)</td><td class="warn">تتعدل</td><td>ناقص مراحل موجودة في الكود: <b>Plan profile</b> بعد Validate، و<b>Evidence validation + FP filter</b> بعد Normalize، و<b>AI analysis</b> قبل Report. الترتيب الحقيقي: <span dir="ltr">Authorize → Plan → Run tools → Normalize &amp; sanitize → Validate &amp; FP filter → Deduplicate &amp; correlate → Score (CVSS) → AI analysis → Report</span>.</td></tr>
+<tr><td>Fig 5.3: DFD Level 0</td><td class="ok">سليمة تقريبًا</td><td>الفكرة صح. ضيفوا external entity <b>Gemini AI</b> (prompt / explanation) و<b>External tools</b> لو هتعاملوهم كـ entities.</td></tr>
+<tr><td>Fig 5.4: DFD Level 1</td><td class="bad">تتصلح</td><td>(1) data store واحد "D1: Database"، والمفروض stores حقيقية: D1 Users، D2 Targets &amp; Authorizations، D3 Scans &amp; Tasks، D4 Findings &amp; Evidence، D5 Reports، D6 Audit log. (2) السهم "application" من 1.0 للـ DB بيستخدم مصطلح مش موجود، والصح "target". (3) ناقص process "AI Analysis"، وناقص الـ Admin في 1.0 (approval). (4) فيه سهم من الـ DB لـ 4.0 بس مفيش label عليه.</td></tr>
+<tr><td>Fig 5.5: ERD</td><td class="bad">غلط من الأساس</td><td>مبني على جداول مش موجودة. لازم ERD جديد من <code>schema.prisma</code>: User 1─N Project 1─N Target 1─N Scan؛ Target 1─N AuthorizationVerification و ScanConfiguration؛ Scan 1─N ScanTask 1─N ToolExecution؛ Scan 1─N Finding 1─N FindingEvidence / FindingOccurrence / AIAnalysis؛ Scan 1─N Report N─1 Project؛ User 1─N AuditLog؛ FalsePositiveSignature مستقلة (مربوطة بالـ fingerprint). وكمان الرسمة الحالية متلفة 90° وصعب تتقري.</td></tr>
+<tr><td>Fig 5.6: Class diagram</td><td class="warn">تتعدل</td><td>(1) الـ interface اسمها <code>SecurityToolAdapter</code> مش ToolAdapter، وفيها <code>name, version, supportedTargetTypes, isAvailable(), run(input)</code>. (2) الـ orchestrator مش class، هو function <code>orchestrateScan(scanId)</code>، فارسموه كـ «service module» أو وضحوا ده. (3) <code>FalsePositiveFilterService</code> هو الاسم الصح. (4) ناقص classes مهمة: ScanPlanner، FindingsNormalizer، DeduplicationService، EvidenceValidator، ReportService، SarifExporterService، AuthorizationService. (5) فيه 12 adapter مش 3 بس؛ يتكتب "… 9 more".</td></tr>
+<tr><td>Fig 5.7: Sequence</td><td class="warn">تتعدل</td><td>(1) مفيش alt fragment للـ blocked، ولا للـ Development اللي مش بيعدي على الـ Gate. (2) ناقص الـ Database lifeline. (3) الـ return messages المفروض تبقى dashed. نسخة Part6 أحسن منها، فاختاروا واحدة.</td></tr>
+<tr><td>Fig 5.8: State</td><td class="warn">تتعدل</td><td>الحالات في الكود: <code>QUEUED, VALIDATING, RUNNING, ANALYZING, COMPLETED, PARTIAL, FAILED, CANCELLED</code>. ناقص CANCELLED و QUEUED/VALIDATING، وناقص initial/final pseudo-states. ومختلفة عن نسخة Part6.</td></tr>
+<tr><td>Fig 5.9: Scan routing</td><td class="warn">تتعدل</td><td>(1) ناقص شرط البيئة: Development دايمًا PURE_SAST حتى لو فيه URL. (2) PURE_SAST ناقصها npm audit. (3) HYBRID مكتوب "SAST + DAST, correlated"، والمفروض يتكتب "SAST tools + DAST tools" بالأسماء. (4) ناقص خطوة "Authorization gate" قبل الـ DAST/HYBRID.</td></tr>
+<tr><td>Fig 5.10: 7-step flow</td><td class="ok">سليمة</td><td>مطابقة. بس هي مكررة مع Part6 #5، فاختاروا نسخة واحدة.</td></tr>
+</table>
+
+<h3>3.3 الكلام اللي محتاج يتضاف (في الكتابة الجديدة)</h3>
+<ul>
+  <li><span class="p1">P1</span> Tech stack حقيقي بالإصدارات من <code>package.json</code> (Express 5.3، Prisma 5.22، TypeScript، Node 24).</li>
+  <li><span class="p1">P1</span> وصف الـ Dedup على 3 مراحل وجدول الـ occurrences (فيه مثال حقيقي: سكان #143 نزل من 32 finding لـ 11 بعد الـ dedup).</li>
+  <li><span class="p2">P2</span> <b>Tool execution design:</b> كل أداة <code>ScanTask</code> ليها status (PENDING / QUEUED / RUNNING / COMPLETED / FAILED / TIMED_OUT / CANCELLED / SKIPPED)، وكل تشغيل <code>ToolExecution</code> بيسجل الـ exit code والمدة والـ version. والأداة اللي مش موجودة أو ممنوعة بتطلع SKIPPED، والسكان بيكمل PARTIAL.</li>
+  <li><span class="p2">P2</span> <b>Security design:</b> JWT 24h/12h، rate limit على <code>/api</code> و <code>/api/auth</code>، الـ SSRF check (<code>isPrivateOrRestrictedIp</code>)، safe ZIP extraction، audit log.</li>
+  <li><span class="p2">P2</span> <b>AI layer:</b> Gemini بيشتغل بس لو فيه API key، وغير كده fallback للـ KB والـ rule engine (<code>sentinelai-rule-engine-v2</code>)، والنتيجة بتتحفظ في <code>AIAnalysis</code>.</li>
+  <li><span class="p2">P2</span> <b>Human review loop</b> (reviewedBy و reviewNotes و FalsePositiveSignature).</li>
+  <li><span class="p3">P3</span> سيبوا 5.3.1 Baseline و 5.3.3 Experimentation زي ما هم، دول كويسين.</li>
+</ul>
+
+<h3>3.4 رسومات لازم تتضاف</h3>
+<ul>
+  <li><span class="p1">P1</span> <b>ERD حقيقي</b> من <code>schema.prisma</code> (16 model) بالـ PK/FK والـ cardinality.</li>
+  <li><span class="p1">P1</span> <b>DFD Level 1</b> بالـ data stores الحقيقية.</li>
+  <li><span class="p2">P2</span> <b>Component diagram:</b> <span dir="ltr">SPA → Express routes (9) → Services (planner, orchestrator, normalizer, dedup, validator, report) → Tool adapters (12) → External CLIs</span>، ومعاهم <span dir="ltr">Prisma → SQLite</span> و Gemini.</li>
+  <li><span class="p2">P2</span> <b>Deployment diagram:</b> جهاز واحد: Browser ↔ Node/Express :5000 ↔ SQLite file + أدوات CLI متسطبة (Semgrep، Trivy…) + Docker/WSL لو مستخدمين، وفي الخارج Target و Gemini API.</li>
+  <li><span class="p2">P2</span> <b>Sequence: Deduplication &amp; finding processing</b> <span dir="ltr">(Orchestrator → Normalizer → Validator → Dedup → DB)</span>.</li>
+  <li><span class="p3">P3</span> <b>Activity diagram للـ orchestrator</b> (parallel tasks، timeout، skip، partial).</li>
+</ul>
+
+<!-- ================= FILE 4 ================= -->
+<h2 class="pb">4) SentialAI_Part6_Finall.docx: حزمة الرسومات</h2>
+<div class="verdict v-orange"><b>الحكم:</b> الرسومات نضيفة وقريبة من الكود (Node و Express و Prisma صح). المشكلة إن الملف مش فصل: العناوين "1. 2. 3." من غير Figure numbers، ومش واضح هيتحط فين، وبيكرر رسومات Part5 بمحتوى مختلف. ومحتاج تصليحات في الـ State و Auth flow.</div>
+
+<h3>4.1 الأخطاء في النص</h3>
+<table>
+<tr><th>المكان</th><th>المكتوب</th><th>التصليح</th><th>أولوية</th></tr>
+<tr><td>كل الأقسام</td><td>"shown in Section 4.1.6 of the defense book"، "Section 5.1 of the defense book"</td><td>بيشاور على "defense book" كمصدر خارجي. يتشال، والرسمة تاخد رقم Figure في الفصل بتاعها.</td><td class="p2">P2</td></tr>
+<tr><td>2. State diagram</td><td>"a scan record is created directly in the RUNNING state… the diagram keeps the documented book lifecycle"</td><td>مينفعش الرسمة تفضل مختلفة عن الكود وتقولوا ده في النص. ارسموا الحالات الحقيقية (شوفوا 4.2). وللعلم: في مسار بيتعمل RUNNING وفي مسار QUEUED.</td><td class="p1">P1</td></tr>
+<tr><td>4. Architecture + Tech table</td><td>"970+ CWE knowledge base"</td><td>970.</td><td class="p1">P1</td></tr>
+<tr><td>Tech table</td><td>"Google Gemini + 970+ CWE KB"</td><td>وضحوا إن Gemini اختياري (بيشتغل بس لو فيه API key، والموديل <code>gemini-1.5-flash</code>)، والـ fallback هو الـ KB المحلي.</td><td class="p2">P2</td></tr>
+<tr><td>Development Methodology</td><td>"does not specify sprint dates, sprint durations, or the total number of sprints"</td><td>دي جملة بتقول "مش عارفين"، ومينفعش تتكتب كده في الكتاب. التيم يكتب جدول Sprints حقيقي (من git log): رقم الـ sprint، التاريخ، الهدف، المخرجات. أول commit وآخر commit موجودين في الريبو.</td><td class="p1">P1</td></tr>
+</table>
+
+<h3>4.2 تحليل الرسومات (5)</h3>
+<table>
+<tr><th style="width:15%">الرسمة</th><th style="width:12%">الحكم</th><th>التحليل والتصليح</th></tr>
+<tr><td>#1 Sequence: Scan &amp; Gate</td><td class="warn">تتعدل</td><td>الأحسن من نسخة Part5 (فيها alt و activation bars). بس: (1) الـ progress والـ report جايين من "AUTH GATE API"، والصح إنهم من الـ Scans API. اعملوا lifeline "Scans API" منفصلة. (2) ناقص Database lifeline، والـ Orchestrator مش بيرجع حاجة. (3) ناقص alt للـ Development (SAST مباشرة من غير gate). (4) الـ message 2 بيوحي إن الـ verify بيحصل في نفس اللحظة، والحقيقة إن الـ verification بيحصل قبل كده والـ gate بيـcheck الحالة بس (<code>checkAuthorizationGate</code>).</td></tr>
+<tr><td>#2 State: Lifecycle</td><td class="bad">تتصلح</td><td>(1) ناقص <b>RUNNING → FAILED</b> (أداة وقعت كلها أو الـ gate فشل)، مع إن نسخة Part5 فيها السهم ده. (2) ناقص <b>CANCELLED</b> (من PENDING أو RUNNING). (3) ناقص QUEUED / VALIDATING. (4) الـ labels على الأسهم كويسة، فخلوها guards بين [ ].</td></tr>
+<tr><td>#3 Auth flow</td><td class="warn">تتعدل</td><td>"3. Role check: ADMIN role for admin-only area" جاي في السلسلة الأساسية، فكأن أي مستخدم لازم يبقى Admin. خلوها فرع: <span dir="ltr">Valid JWT → [admin route?] → Role check</span>. ضيفوا كمان: الـ DNS token بيخلص بعد ساعة، والـ file بعد ساعتين، والموافقة صالحة 30 يوم، والـ Development مش محتاج gate.</td></tr>
+<tr><td>#4 Architecture</td><td class="warn">تتعدل</td><td>(1) غيّروا "970+" لـ 970. (2) ناقص طبقة <b>Tool adapters (12) + auditors</b>، وده قلب المشروع. (3) ناقص الـ Queue و Orchestrator. (4) ناقص الـ Target الخارجي. ممكن تدمجوها مع Fig 5.1 في رسمة واحدة.</td></tr>
+<tr><td>#5 7-Step flow</td><td class="ok">سليمة</td><td>مطابقة. نسخة واحدة بس (يا دي يا Fig 5.10). ممكن تضيفوا إن Step 3 بيتخطى في Development.</td></tr>
+</table>
+
+<h3>4.3 الكلام اللي محتاج يتضاف</h3>
+<ul>
+  <li><span class="p1">P1</span> كل رسمة تاخد <b>Figure number + caption + "Source: prepared by the authors"</b>، وتتحط في الفصل المناسب: Sequence و State و Auth و Architecture في Ch4، والـ 7-step في Ch4 UI design.</li>
+  <li><span class="p1">P1</span> جدول Sprints الحقيقي (بدل جملة "not specified").</li>
+  <li><span class="p2">P2</span> فقرة تشرح الـ Agile اتطبق إزاي: الأدوات (GitHub)، الـ reviews، وتوزيع الأدوار على الـ 8 أعضاء.</li>
+</ul>
+
+<!-- ================= MISSING ================= -->
+<h2 class="pb">5) الأجزاء الناقصة من الكتاب كله</h2>
+<table>
+<tr><th>الجزء</th><th>المطلوب فيه</th><th>أولوية</th></tr>
+<tr><td>Chapter 1: Introduction</td><td>مش ضمن الأربع ملفات. فيه نسخة في <code>public/sential-ai-gp1-section2-introduction.docx</code>، فاتأكدوا إنها متوافقة مع الأرقام المصححة (970، 12 tools، مفيش 95%).</td><td class="p2">P2</td></tr>
+<tr><td>Chapter 4: System Design</td><td>يتكتب من Part5 + Part6 بعد التصليح: Architecture، DFD 0/1، ERD الحقيقي، Class، Sequence، State، Activity، UI flow، API design.</td><td class="p1">P1</td></tr>
+<tr><td>Chapter 5: Implementation</td><td>الأدوات الـ 12 بأسمائها، الـ planner، الـ orchestrator، الـ dedup، الـ AI، الـ reports، مع screenshots من الـ UI ومقاطع كود قصيرة.</td><td class="p1">P1</td></tr>
+<tr><td>Chapter 6: Testing</td><td>الـ 21 test بأسمائها ونتيجتها، وتست الـ SSRF، والـ admin access، والـ planner matrix (Dev/Staging/Prod × URL/ZIP/Hybrid)، والـ SARIF validation. كل رقم يبقى معاه تاريخ و commit.</td><td class="p1">P1</td></tr>
+<tr><td>Chapter 7: Results</td><td>سكانات حقيقية (مثلاً test5): عدد النتايج قبل وبعد الـ dedup (من 32 لـ 11)، توزيع الـ severity، الوقت، الأدوات اللي اشتغلت / اتعملها skip، screenshots.</td><td class="p2">P2</td></tr>
+<tr><td>Chapter 8: Conclusion</td><td>الإنجازات، الـ limitations (مفيش benchmark لسه، أدوات بتتمنع على Windows)، وخطة GP-2.</td><td class="p2">P2</td></tr>
+</table>
+
+<!-- ================= FACTS ================= -->
+<h2>6) مرجع سريع: المعلومات الصح من الكود</h2>
+<table>
+<tr><th style="width:28%">البند</th><th>القيمة الحقيقية</th></tr>
+<tr><td>Backend</td><td>Node.js 24, TypeScript, Express 5.3</td></tr>
+<tr><td>Database / ORM</td><td>SQLite + Prisma 5.22 (16 model)</td></tr>
+<tr><td>Frontend</td><td>HTML5 / CSS3 / Vanilla JS SPA, Arabic RTL + Dark/Light</td></tr>
+<tr><td>Auth</td><td>JWT (24h user / 12h admin), bcryptjs, roles USER/ADMIN, express-rate-limit</td></tr>
+<tr><td>Target authorization</td><td>DNS TXT (token ساعة) · HTTPS file (ساعتين) · Written letter (لحد 25MB + admin review) · الموافقة صالحة 30 يوم · Development / SAST مش محتاج gate</td></tr>
+<tr><td>Scan profiles</td><td>PURE_SAST · URL_BASED_DAST · HYBRID_DAST_SAST (Development بيروح PURE_SAST دايمًا)</td></tr>
+<tr><td>Integrated tools (12)</td><td>OWASP ZAP, Nuclei, WPScan, WhatWeb, TestSSL, Semgrep, CodeQL, Gitleaks, Trivy, OSV-Scanner, Checkov, npm audit</td></tr>
+<tr><td>Scan statuses</td><td>QUEUED, VALIDATING, RUNNING, ANALYZING, COMPLETED, PARTIAL, FAILED, CANCELLED</td></tr>
+<tr><td>Task statuses</td><td>PENDING, QUEUED, RUNNING, COMPLETED, FAILED, TIMED_OUT, CANCELLED, SKIPPED</td></tr>
+<tr><td>Finding status / review</td><td>OPEN, FIXED, FALSE_POSITIVE, MUTED + verificationStatus (VERIFIED, UNVERIFIED, NEEDS_REVIEW) + reviewedBy/reviewNotes/reviewedAt</td></tr>
+<tr><td>Knowledge base</td><td>970 records، كل واحد CWE ID مختلف</td></tr>
+<tr><td>Score</td><td>100 − (25C + 15H + 8M + 3L)، أقل قيمة 15 (ولازم المعادلات التانية في الكود تتوحد)</td></tr>
+<tr><td>AI</td><td>Google Gemini (gemini-1.5-flash) اختياري + KB / rule engine fallback</td></tr>
+<tr><td>API groups</td><td>/api/auth, /api/admin, /api/projects, /api/authorization, /api/scans, /api/findings, /api/reports, /api/threat-intel, /api/ai</td></tr>
+<tr><td>Tests</td><td><code>npm test</code> بيشغّل <code>test/scanner.test.ts</code>: 21/21 pass (commit 6dbfd61)</td></tr>
+<tr><td>Reports</td><td>HTML, PDF, SARIF 2.1.0, CSV, JSON (English/Arabic, executive/technical)</td></tr>
+</table>
+
+<!-- ================= CHECKLIST ================= -->
+<h2 class="pb">7) Checklist للتيم (قسّموها على بعض)</h2>
+<table>
+<tr><th style="width:6%">#</th><th style="width:16%">الملف</th><th>المهمة</th><th style="width:8%">أولوية</th><th style="width:10%">مين</th></tr>
+<tr><td>1</td><td>Part5</td><td>إعادة كتابة كاملة كـ Chapter 4 (Design) على الكود الحقيقي: Stack، Pipeline، Dedup، API</td><td class="p1">P1</td><td></td></tr>
+<tr><td>2</td><td>Part5</td><td>رسم ERD جديد من schema.prisma</td><td class="p1">P1</td><td></td></tr>
+<tr><td>3</td><td>Part5</td><td>رسم DFD Level 1 بـ data stores حقيقية</td><td class="p1">P1</td><td></td></tr>
+<tr><td>4</td><td>Part5</td><td>تصليح Class diagram (SecurityToolAdapter + الـ services الناقصة)</td><td class="p2">P2</td><td></td></tr>
+<tr><td>5</td><td>Part5 + كود</td><td>توحيد معادلة الـ Score في الكود ثم كتابتها</td><td class="p1">P1</td><td></td></tr>
+<tr><td>6</td><td>Part5</td><td>شيل Live Verify و Passive/API profiles و sanitized_details</td><td class="p1">P1</td><td></td></tr>
+<tr><td>7</td><td>Part5 / Part6</td><td>نسخة واحدة من Sequence و State و Architecture و 7-step، والباقي يتحذف</td><td class="p1">P1</td><td></td></tr>
+<tr><td>8</td><td>Part6</td><td>State diagram: ضيفوا RUNNING→FAILED و CANCELLED و QUEUED/VALIDATING</td><td class="p1">P1</td><td></td></tr>
+<tr><td>9</td><td>Part6</td><td>Auth flow: Role check يبقى فرع للـ admin routes بس</td><td class="p2">P2</td><td></td></tr>
+<tr><td>10</td><td>Part6</td><td>Sequence: lifeline Scans API + DB + alt للـ Development</td><td class="p2">P2</td><td></td></tr>
+<tr><td>11</td><td>Part6</td><td>Figure numbers + captions + "Source: prepared by the authors"</td><td class="p1">P1</td><td></td></tr>
+<tr><td>12</td><td>Part6</td><td>جدول Sprints حقيقي بدل "not specified"</td><td class="p1">P1</td><td></td></tr>
+<tr><td>13</td><td>Part4</td><td>شيل 95% و 70% و 500ms أو تتكتب "GP-2 target, not measured"</td><td class="p1">P1</td><td></td></tr>
+<tr><td>14</td><td>Part4</td><td>غيّروا "19 of 19 suites" لـ "21/21 tests (test/scanner.test.ts, commit 6dbfd61)"</td><td class="p1">P1</td><td></td></tr>
+<tr><td>15</td><td>Part4</td><td>غيّروا 970+ لـ 970 (النص + Fig 3.2 + Table 3.3)، وتصليح شرح "entry ≠ CWE"</td><td class="p1">P1</td><td></td></tr>
+<tr><td>16</td><td>Part4</td><td>FR-20 (33 engines)، FR-21 (browser cluster)، FR-23 (delta skip): تتصلح أو تتشال</td><td class="p1">P1</td><td></td></tr>
+<tr><td>17</td><td>Part4</td><td>شيل "Autonomous" من العنوان، و"45+ engines"</td><td class="p1">P1</td><td></td></tr>
+<tr><td>18</td><td>Part4</td><td>NFR IDs + FRs جديدة (auto project، human review، FP signature، SKIPPED، 30-day expiry)</td><td class="p2">P2</td><td></td></tr>
+<tr><td>19</td><td>Part4</td><td>Use case diagram: include/extend + Gemini + Human review + History</td><td class="p2">P2</td><td></td></tr>
+<tr><td>20</td><td>Part4</td><td>Use case descriptions + Traceability matrix + Stakeholders + Constraints</td><td class="p2">P2</td><td></td></tr>
+<tr><td>21</td><td>Part4</td><td>Activity diagrams (Launch scan، Finding triage)</td><td class="p2">P2</td><td></td></tr>
+<tr><td>22</td><td>Sential_AI_3</td><td>تصليح مسارات Appendix A (الملفات اللي مش موجودة)</td><td class="p1">P1</td><td></td></tr>
+<tr><td>23</td><td>Sential_AI_3</td><td>2.1.6.4: safe-extract.ts بقى implemented</td><td class="p1">P1</td><td></td></tr>
+<tr><td>24</td><td>Sential_AI_3</td><td>Fig 2.6: صف correlation يبقى P بدل ✓</td><td class="p1">P1</td><td></td></tr>
+<tr><td>25</td><td>Sential_AI_3</td><td>Fig 2.9: ترتيب Ground truth قبل Controlled scans</td><td class="p1">P1</td><td></td></tr>
+<tr><td>26</td><td>Sential_AI_3</td><td>Fig 2.5: الـ legend بيناقض Remediate الـ dashed</td><td class="p2">P2</td><td></td></tr>
+<tr><td>27</td><td>Sential_AI_3</td><td>Appendix D: شيل "Fuelify" وحدّث عمود الـ Status</td><td class="p1">P1</td><td></td></tr>
+<tr><td>28</td><td>Sential_AI_3</td><td>Fig 2.1 / 2.3 / 2.4: كلام طالع بره المربعات + labels Yes/No + legend لـ S.3</td><td class="p3">P3</td><td></td></tr>
+<tr><td>29</td><td>Sential_AI_3</td><td>إضافة Human review في 2.1.7.3 + صف في Table 2.2</td><td class="p2">P2</td><td></td></tr>
+<tr><td>30</td><td>الكل</td><td>ترقيم الفصول والإحالات (Ch3 / Ch4 / Ch5، Section 3.5)</td><td class="p1">P1</td><td></td></tr>
+<tr><td>31</td><td>الكل</td><td>ستايل رسومات واحد لكل الكتاب</td><td class="p3">P3</td><td></td></tr>
+<tr><td>32</td><td>جديد</td><td>كتابة Chapter 6 Testing و 7 Results و 8 Conclusion</td><td class="p2">P2</td><td></td></tr>
+</table>
+<p class="small">اتعملت المراجعة بمقارنة النص بالريبو (<code>prisma/schema.prisma</code>، <code>package.json</code>، <code>src/</code>) على commit 6dbfd61. أرقام الـ surveys الخارجية (Black Duck و Latio و Mend و Aikido) متراجعتش على المصادر الأصلية، وده لازم حد من التيم يعمله.</p>
+
+</body>
+</html>
