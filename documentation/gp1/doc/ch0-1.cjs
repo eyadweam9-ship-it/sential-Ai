@@ -5,29 +5,28 @@ const center = (text, o = {}) => new Paragraph({ alignment: AlignmentType.CENTER
 
 function titlePage() {
   return [
-    center('[[University Name]]'.replace(/\[\[|\]\]/g, ''), { size: 30, bold: true, ph: true, before: 400 }),
+    center('Alexandria National University', { size: 30, bold: true, before: 400 }),
     center('Faculty of Computer and Data Science', { size: 28, bold: true }),
-    center('[[Department Name]]'.replace(/\[\[|\]\]/g, ''), { size: 24, ph: true, after: 600 }),
+    center('Cybersecurity Department', { size: 24, after: 600 }),
     center('Graduation Project 1 (GP-1) Report', { size: 26, color: COLORS.mute }),
     center('SENTIAL AI', { size: 56, bold: true, color: COLORS.navy, before: 200, after: 80 }),
     center('An Authorization-Aware Platform for Unified Application', { size: 30, bold: true, color: COLORS.navy, after: 0 }),
     center('Security Testing with Evidence-Based Triage', { size: 30, bold: true, color: COLORS.navy, after: 500 }),
     table(['#', 'Student Name', 'Student ID', 'Role'], [
-      ['1', '[[Student Name 1]]', '[[ID]]', '[[Team leader / role]]'],
-      ['2', '[[Student Name 2]]', '[[ID]]', '[[Role]]'],
-      ['3', '[[Student Name 3]]', '[[ID]]', '[[Role]]'],
-      ['4', '[[Student Name 4]]', '[[ID]]', '[[Role]]'],
-      ['5', '[[Student Name 5]]', '[[ID]]', '[[Role]]'],
-      ['6', '[[Student Name 6]]', '[[ID]]', '[[Role]]'],
-      ['7', '[[Student Name 7]]', '[[ID]]', '[[Role]]'],
-      ['8', '[[Student Name 8]]', '[[ID]]', '[[Role]]'],
+      ['1', 'Eyad Weam Elshinawy', '2305134', 'Team Leader'],
+      ['2', 'Belal Medhat Ahmed', '2305138', 'Team Member'],
+      ['3', 'Abdelrahman Alaa', '2305158', 'Team Member'],
+      ['4', 'Youssef Ahmed Waheed', '2305105', 'Team Member'],
+      ['5', 'Rawan Essam El-Tahhan', '2305145', 'Team Member'],
+      ['6', 'Nouran Tarek Gomaa', '2305196', 'Team Member'],
+      ['7', 'Farah Mohamed Mansour', '2305174', 'Team Member'],
+      ['8', 'Asmaa El-Shehat Abdullah', '2305130', 'Team Member'],
     ], [500, 3300, 1800, 3426], { center: [0, 2] }),
     spacer(300),
     center('Supervised by', { size: 24, color: COLORS.mute, after: 60 }),
-    center('[[Dr. Supervisor Name]]'.replace(/\[\[|\]\]/g, ''), { size: 26, bold: true, ph: true, after: 40 }),
-    center('[[Eng. Teaching Assistant Name]]'.replace(/\[\[|\]\]/g, ''), { size: 24, ph: true, after: 300 }),
-    center('Course code: [[GP-XXX]]   |   Academic year 2026/2027   |   First semester'.replace(/\[\[|\]\]/g, ''), { size: 22, after: 60 }),
-    center('[[Month Year]]'.replace(/\[\[|\]\]/g, ''), { size: 22, ph: true }),
+    center('Dr. Ahmed Mostafa', { size: 26, bold: true, after: 300 }),
+    center('Academic year 2026/2027   |   First semester', { size: 22, after: 60 }),
+    center('December 2026', { size: 22 }),
   ];
 }
 
@@ -49,7 +48,7 @@ function approvalPage() {
 function acknowledgments() {
   return [
     new Paragraph({ pageBreakBefore: true, alignment: AlignmentType.CENTER, spacing: { after: 300 }, children: [new TextRun({ text: 'Acknowledgments', bold: true, size: 32, color: COLORS.navy })] }),
-    P('We would like to express our sincere gratitude to our supervisor, [[Dr. Supervisor Name]], for the guidance, patience and critical feedback that shaped this project from its first proposal to the working prototype described in this report. We also thank [[Eng. Teaching Assistant Name]] for the regular technical reviews and for challenging our design decisions whenever they were not backed by evidence.'),
+    P('We would like to express our sincere gratitude to our supervisor, Dr. Ahmed Mostafa, for the guidance, patience and critical feedback that shaped this project from its first proposal to the working prototype described in this report.'),
     P('We are grateful to the Faculty of Computer and Data Science for providing the environment and resources that made this work possible, and to the open-source security community. Sential AI stands on the shoulders of tools such as OWASP ZAP, Nuclei, Semgrep, CodeQL, Gitleaks, Trivy, OSV-Scanner and Checkov, whose authors chose to share their work with everyone.'),
     P('Finally, we thank our families for their constant support and encouragement throughout our studies.'),
   ];

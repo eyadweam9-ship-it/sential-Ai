@@ -28,7 +28,7 @@ const body = [
 ];
 
 const front = [
-  ...titlePage(), ...approvalPage(), ...acknowledgments(), ...abstract(),
+  ...titlePage(), ...acknowledgments(), ...abstract(),
   frontTitle('Table of Contents'),
   new TableOfContents('Table of Contents', { hyperlink: true, headingStyleRange: '1-3' }),
   frontTitle('List of Figures'),

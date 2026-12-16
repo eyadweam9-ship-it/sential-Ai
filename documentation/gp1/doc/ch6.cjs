@@ -18,13 +18,13 @@ function chapter6() {
     ]),
 
     H2('6.2 Work Breakdown'),
-    ...tableBlock('GP-2 work breakdown', ['Workstream', 'Main tasks', 'Deliverable', 'Members'], [
-      ['Security engine', 'Rules for insecure randomness, generic secrets, cookie configuration and deep-merge sinks; SQLite and engine-independent SQL-injection checks; CORS auditor; authenticated crawling; OpenAPI/GraphQL testing.', 'Extended engine with regression tests on every benchmark weakness', '[[Member names]]'],
-      ['Backend and infrastructure', 'Job queue and workers; PostgreSQL migration; containerized tools; Linux deployment; GitHub Actions workflow with SARIF upload.', 'Deployed multi-user platform; CI integration guide', '[[Member names]]'],
-      ['Frontend', 'Usability refinements from user feedback; accessibility review; complete Arabic coverage of all views and reports.', 'Refined bilingual interface', '[[Member names]]'],
-      ['AI and reporting', 'Evidence-grounded assistant; evaluation of explanation accuracy; cross-tool merging of duplicate IaC findings (FR-36); grouping of dependency findings per package.', 'Grounded assistant; cleaner reports', '[[Member names]]'],
-      ['QA and evaluation', 'Benchmark expansion; performance and load tests; user acceptance testing; final measurements.', 'Evaluation chapter of the final report', '[[Member names]]'],
-    ], [1700, 3926, 2200, 1200]),
+    ...tableBlock('GP-2 work breakdown', ['Workstream', 'Main tasks', 'Deliverable'], [
+      ['Security engine', 'Rules for insecure randomness, generic secrets, cookie configuration and deep-merge sinks; SQLite and engine-independent SQL-injection checks; CORS auditor; authenticated crawling; OpenAPI/GraphQL testing.', 'Extended engine with regression tests on every benchmark weakness'],
+      ['Backend and infrastructure', 'Job queue and workers; PostgreSQL migration; containerized tools; Linux deployment; GitHub Actions workflow with SARIF upload.', 'Deployed multi-user platform; CI integration guide'],
+      ['Frontend', 'Usability refinements from user feedback; accessibility review; complete Arabic coverage of all views and reports.', 'Refined bilingual interface'],
+      ['AI and reporting', 'Evidence-grounded assistant; evaluation of explanation accuracy; cross-tool merging of duplicate IaC findings (FR-36); grouping of dependency findings per package.', 'Grounded assistant; cleaner reports'],
+      ['QA and evaluation', 'Benchmark expansion; performance and load tests; user acceptance testing; final measurements.', 'Evaluation chapter of the final report'],
+    ], [1900, 4726, 2400]),
 
     H2('6.3 Timeline'),
     P('Figure 6.1 shows the planned schedule for the 16 weeks of GP-2. Work proceeds in two-week iterations, as in GP-1. Benchmark expansion starts first, so that every later change is measured against a larger answer key; deployment and CI integration follow the engine work; user acceptance testing and the final documentation close the semester.'),
@@ -149,7 +149,6 @@ function appendices(endpoints) {
     ], [800, 2800, 5426], { size: 18 }),
 
     ((chapter('C')), H1('Appendix C: Running the Prototype', { numbered: false, appendix: true })),
-    P('Source code repository: [[Repository URL]]'),
     P('Requirements: Node.js 24 or later, and the external tools listed in Table 5.2 (each tool that is not installed is reported as SKIPPED). On Windows, Linux-only tools are installed into WSL with `scripts/setup-wsl-tools.sh`.'),
     ...tableBlock('Commands', ['Step', 'Command'], [
       ['Install dependencies', '`npm install`'],
