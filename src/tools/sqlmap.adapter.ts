@@ -4,6 +4,7 @@ import { SecurityToolAdapter, ToolInput, ToolExecutionResult, RawToolFinding } f
 import { runProcess, ProcessOptions, ProcessResult } from '../scanner/process-runner';
 import { runInWsl, wslHasTool, toWslPath } from '../scanner/wsl';
 import { resultsDir, notInstalled, skipped, ok, failed } from '../scanner/adapter-helpers';
+import { cancellableSleep } from '../scanner/cancellation';
 
 export interface SqlmapTarget {
   url: string;
@@ -85,14 +86,15 @@ export class SqlmapAdapter implements SecurityToolAdapter {
       let r = await this.sqlmap(args, { timeoutMs: Math.min(600_000, left) });
       // A server busy with other scan traffic may stop answering for a moment. sqlmap then gives up on
       // the target, which must not be mistaken for "not injectable": wait, then try it once more.
-      if (!r.startError && SqlmapAdapter.lostConnection(r.stdout)) {
-        await new Promise((res) => setTimeout(res, 20_000));
+      if (!r.startError && !r.cancelled && SqlmapAdapter.lostConnection(r.stdout)) {
+        await cancellableSleep(20_000);
         r = await this.sqlmap(args, { timeoutMs: Math.max(60_000, Math.min(600_000, deadline - Date.now())) });
       }
       tested++;
       if (r.startError) { errors.push(r.startError); break; }
       const found = this.parseOutputDir(out, t);
       findings.push(...found);
+      if (r.cancelled) break;
       if (found.length === 0 && SqlmapAdapter.lostConnection(r.stdout)) errors.push(`${new URL(t.url).pathname}: the target stopped answering`);
       else if (r.timedOut) errors.push(`${new URL(t.url).pathname}: time limit reached`);
     }

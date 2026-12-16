@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { RawToolFinding } from '../tools/security-tool.interface';
+import { requestSignal } from '../scanner/cancellation';
 
 export interface AccessControlAuditResult {
   findings: RawToolFinding[];
@@ -79,7 +80,7 @@ export class AccessControlAuditorService {
               'Accept': 'text/html,application/xhtml+xml,application/json,*/*;q=0.8',
             },
             redirect: 'follow',
-            signal: AbortSignal.timeout(5000),
+            signal: requestSignal(5000),
           });
 
           const status = res.status;
@@ -145,7 +146,7 @@ export class AccessControlAuditorService {
               'Accept': 'text/html,application/json,*/*;q=0.8',
               ...bp.headers,
             },
-            signal: AbortSignal.timeout(4000),
+            signal: requestSignal(4000),
           });
 
           if (bpRes.status === 200) {
@@ -202,7 +203,7 @@ export class AccessControlAuditorService {
           const res = await fetch(itemUrl.toString(), {
             method: 'GET',
             headers: { 'User-Agent': 'Mozilla/5.0 SentinelAI-CredentialHunter/2.0' },
-            signal: AbortSignal.timeout(3500),
+            signal: requestSignal(3500),
           });
 
           if (res.status === 200) {
@@ -258,7 +259,7 @@ export class AccessControlAuditorService {
           const res = await fetch(epUrl.toString(), {
             method: 'GET',
             headers: apiHeaders,
-            signal: AbortSignal.timeout(4000),
+            signal: requestSignal(4000),
           });
 
           if (res.status === 200) {

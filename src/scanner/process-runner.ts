@@ -1,4 +1,5 @@
 import { spawn, execFile } from 'child_process';
+import { currentScanSignal } from './cancellation';
 
 export interface ProcessResult {
   exitCode: number | null;
@@ -38,6 +39,12 @@ export function runProcess(file: string, args: string[], options: ProcessOptions
   const env: Record<string, string> = {};
   for (const key of PASSED_ENV) if (process.env[key]) env[key] = process.env[key] as string;
   Object.assign(env, options.env || {});
+
+  const scan = currentScanSignal();
+  const cancelRequested = () => Boolean(scan?.aborted || options.isCancelled?.());
+  if (cancelRequested()) {
+    return Promise.resolve({ exitCode: null, stdout: '', stderr: '', timedOut: false, cancelled: true, durationMs: 0 });
+  }
 
   return new Promise((resolve) => {
     let timedOut = false;
@@ -86,7 +93,7 @@ export function runProcess(file: string, args: string[], options: ProcessOptions
 
     const timer = setTimeout(() => { timedOut = true; killTree(child.pid); }, options.timeoutMs);
     const watcher = setInterval(() => {
-      if (options.isCancelled?.()) { cancelled = true; killTree(child.pid); }
+      if (cancelRequested()) { cancelled = true; killTree(child.pid); }
     }, 1000);
 
     child.stdout.on('data', (c: Buffer) => { if (outSize < cap) { out.push(c); outSize += c.length; } });

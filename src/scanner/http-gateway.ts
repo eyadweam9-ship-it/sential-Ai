@@ -4,6 +4,7 @@ import https from 'https';
 import net from 'net';
 import zlib from 'zlib';
 import { evaluateScope, ScopeRule } from '../services/scope.service';
+import { scanCancelled } from './cancellation';
 
 export const SCANNER_USER_AGENT = 'SentialAI-Scanner/1.0 (authorized security assessment)';
 
@@ -217,7 +218,7 @@ export class HttpGateway {
   }
 
   private async waitForTurn(): Promise<void> {
-    if (this.options.isCancelled?.()) this.stop('The scan was cancelled.');
+    if (scanCancelled() || this.options.isCancelled?.()) this.stop('The scan was cancelled.');
     if (this.stoppedReason) this.refuse(new RequestBlockedError('STOPPED', this.stoppedReason));
     if (this.sent >= this.maxRequests) this.refuse(new RequestBlockedError('BUDGET', `Request limit reached (${this.maxRequests}).`));
     this.sent++;
@@ -225,6 +226,7 @@ export class HttpGateway {
     const slot = Math.max(now, this.nextSlot, this.pausedUntil);
     this.nextSlot = slot + this.intervalMs;
     if (slot > now) await new Promise((r) => setTimeout(r, slot - now));
+    if (scanCancelled()) this.stop('The scan was cancelled.');
     if (this.stoppedReason) this.refuse(new RequestBlockedError('STOPPED', this.stoppedReason));
   }
 

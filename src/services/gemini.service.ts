@@ -1,4 +1,5 @@
 import { ENV } from '../config/env';
+import { requestSignal } from '../scanner/cancellation';
 
 /**
  * One place that talks to Google Gemini. The model is configurable (GEMINI_MODEL) because Google
@@ -67,7 +68,7 @@ async function geminiGenerateWith(
         generationConfig,
         ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
       }),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: requestSignal(timeoutMs),
     });
     if (!res.ok) {
       let message = `HTTP ${res.status}`;

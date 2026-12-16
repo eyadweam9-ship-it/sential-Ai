@@ -4931,7 +4931,10 @@ const App = {
                 await API.cancelScan(scanId);
             }
         } catch (e) {
-            console.warn('Cancel scan API notice:', e);
+            // Not stopped (for example, it had just finished): show the scan's real state instead.
+            showToast(e.message || 'The scan could not be stopped.', 'error');
+            this.navigate('progress');
+            return;
         }
 
         const txtEl = document.getElementById('progress-percent-text');

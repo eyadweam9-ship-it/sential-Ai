@@ -3,6 +3,7 @@ import path from 'path';
 import { RawToolFinding } from '../tools/security-tool.interface';
 import { ENV } from '../config/env';
 import { geminiGenerate } from './gemini.service';
+import { cancellableSleep, requestSignal, throwIfCancelled } from '../scanner/cancellation';
 
 export interface SuspiciousCodeBlock {
   filePath: string;
@@ -504,7 +505,7 @@ Return a JSON array of findings with keys: title, severity (CRITICAL/HIGH/MEDIUM
               stream: false,
               format: 'json',
             }),
-            signal: AbortSignal.timeout(5000),
+            signal: requestSignal(5000),
           });
 
           if (res.ok) {
@@ -567,7 +568,7 @@ Return a JSON array of findings with keys: title, severity (CRITICAL/HIGH/MEDIUM
   /** One Gemini call, at least 4.5 s after the previous one (stays under 15 requests a minute). */
   private static async pacedGemini(prompt: string) {
     const gap = 4_500 - (Date.now() - this.lastGeminiCall);
-    if (gap > 0) await new Promise((r) => setTimeout(r, gap));
+    if (gap > 0) await cancellableSleep(gap);
     this.lastGeminiCall = Date.now();
     return geminiGenerate([{ parts: [{ text: prompt }] }], { temperature: 0, responseMimeType: 'application/json' }, 60_000);
   }
@@ -577,6 +578,7 @@ Return a JSON array of findings with keys: title, severity (CRITICAL/HIGH/MEDIUM
     const candidates = this.reviewCandidates(targetDir, files);
     const budgetEnds = Date.now() + 15 * 60_000;
     for (const file of candidates) {
+      throwIfCancelled();
       if (Date.now() > budgetEnds) break;
       const rel = path.relative(targetDir, file).replace(/\\/g, '/');
       let lines: string[];
@@ -599,7 +601,7 @@ Answer with a JSON array (empty if nothing is wrong). Each item:
         let result = await this.pacedGemini(prompt);
         for (let attempt = 0; !result.ok && result.status === 429 && attempt < 4 && Date.now() < budgetEnds; attempt++) {
           const wait = Math.min(65, Math.max(5, Number((result.message.match(/retry in ([\d.]+)s/i) || [])[1]) || 30));
-          await new Promise((r) => setTimeout(r, wait * 1000));
+          await cancellableSleep(wait * 1000);
           result = await this.pacedGemini(prompt);
         }
         if (!result.ok) {

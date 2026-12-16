@@ -1,5 +1,6 @@
 import { RawToolFinding } from '../tools/security-tool.interface';
 import { safeFetchText } from './crawler.service';
+import { currentScanSignal } from '../scanner/cancellation';
 
 export interface SecurityIntentRule {
   id: string;
@@ -140,6 +141,7 @@ export class SecurityIntentCompilerService {
           method: rule.method,
           headers,
           redirect: 'manual',
+          signal: currentScanSignal(),
         };
 
         if (rule.testPayload && (rule.method === 'POST' || rule.method === 'PUT')) {

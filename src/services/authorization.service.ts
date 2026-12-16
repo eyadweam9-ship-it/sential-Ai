@@ -685,8 +685,12 @@ export async function checkAuthorizationGate(targetUrl: string, environment: str
   });
   const sameHost = rows.filter((t) => extractHostname(t.url) === hostname);
 
+  // Several targets can share the host; the most recent approval is the one that counts.
+  const approvedAt = (t: { authorizedAt: Date | null }) => (t.authorizedAt ? new Date(t.authorizedAt).getTime() : 0);
   const target =
-    sameHost.find((t) => t.isAuthorized && (t.authorizationStatus === 'VERIFIED' || t.authorizationStatus === 'APPROVED')) ||
+    sameHost
+      .filter((t) => t.isAuthorized && (t.authorizationStatus === 'VERIFIED' || t.authorizationStatus === 'APPROVED'))
+      .sort((a, b) => approvedAt(b) - approvedAt(a))[0] ||
     sameHost[0];
 
   if (!target) {

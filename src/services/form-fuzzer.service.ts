@@ -1,5 +1,6 @@
 import { RawToolFinding } from '../tools/security-tool.interface';
 import { HttpGateway } from '../scanner/http-gateway';
+import { requestSignal } from '../scanner/cancellation';
 
 interface DiscoveredForm {
   action: string;
@@ -110,7 +111,7 @@ export class FormFuzzerService {
         const res = await gateway.tryRequest(url, { method, headers: reqHeaders, body, followRedirects: true });
         return res ? { status: res.status, body: res.body } : null;
       }
-      const r = await fetch(url, { method, headers: reqHeaders, body, signal: AbortSignal.timeout(5000) });
+      const r = await fetch(url, { method, headers: reqHeaders, body, signal: requestSignal(5000) });
       return { status: r.status, body: await r.text() };
     };
 

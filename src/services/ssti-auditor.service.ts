@@ -1,5 +1,6 @@
 import { RawToolFinding } from '../tools/security-tool.interface';
 import { HttpGateway } from '../scanner/http-gateway';
+import { requestSignal } from '../scanner/cancellation';
 
 /**
  * SstiAuditorService
@@ -38,7 +39,7 @@ export class SstiAuditorService {
         const res = await gateway.tryRequest(url, { method: 'GET', headers, followRedirects: true });
         return res ? res.body : null;
       }
-      const r = await fetch(url, { headers, signal: AbortSignal.timeout(5000) });
+      const r = await fetch(url, { headers, signal: requestSignal(5000) });
       return r.text();
     };
 

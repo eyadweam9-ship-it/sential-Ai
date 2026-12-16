@@ -1,4 +1,5 @@
 import { RawToolFinding } from '../tools/security-tool.interface';
+import { requestSignal } from '../scanner/cancellation';
 
 /**
  * CloudLeakAuditorService
@@ -46,7 +47,7 @@ export class CloudLeakAuditorService {
         const s3Res = await fetch(s3Url, {
           method: 'GET',
           headers: { 'User-Agent': 'Sential-Security-Scanner/2.0 (Cloud-Auditor)' },
-          signal: AbortSignal.timeout(4000),
+          signal: requestSignal(4000),
         });
 
         const text = await s3Res.text();
@@ -90,7 +91,7 @@ export class CloudLeakAuditorService {
         const gcsRes = await fetch(gcsUrl, {
           method: 'GET',
           headers: { 'User-Agent': 'Sential-Security-Scanner/2.0 (Cloud-Auditor)' },
-          signal: AbortSignal.timeout(4000),
+          signal: requestSignal(4000),
         });
 
         const gcsText = await gcsRes.text();

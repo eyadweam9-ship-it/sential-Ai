@@ -4,13 +4,14 @@ import { execFileSync } from 'child_process';
 import AdmZip from 'adm-zip';
 import { safeExtractZip } from '../scanner/safe-extract';
 import { RawToolFinding } from '../tools/security-tool.interface';
+import { requestSignal } from '../scanner/cancellation';
 
 /** Reads the first bytes of a URL (ranged GET) so we can inspect a file's signature, not guess. */
 async function readMagicBytes(url: string): Promise<Buffer> {
   try {
     const res = await fetch(url, {
       headers: { 'User-Agent': 'SentinelAI-Security-Auditor/2.0', Range: 'bytes=0-15' },
-      signal: AbortSignal.timeout(5000),
+      signal: requestSignal(5000),
     });
     if (!res.ok && res.status !== 206) return Buffer.alloc(0);
     return Buffer.from(await res.arrayBuffer()).subarray(0, 16);
@@ -128,7 +129,7 @@ export async function extractSourcesFromTarget(
             const zipUrl = `https://codeload.github.com/${owner}/${repo}/zip/refs/heads/${branch}`;
             const zipRes = await fetch(zipUrl, {
               headers: { 'User-Agent': 'SentinelAI-Security-Auditor/2.0' },
-              signal: AbortSignal.timeout(15000),
+              signal: requestSignal(15000),
             });
 
             if (zipRes.ok) {
@@ -173,7 +174,7 @@ export async function extractSourcesFromTarget(
     const gitConfigUrl = new URL('/.git/config', targetUrl);
     const gitRes = await fetch(gitConfigUrl.toString(), {
       headers: { 'User-Agent': 'SentinelAI-Security-Auditor/2.0' },
-      signal: AbortSignal.timeout(4000),
+      signal: requestSignal(4000),
     });
 
     if (gitRes.status === 200) {
@@ -220,7 +221,7 @@ export async function extractSourcesFromTarget(
       const bRes = await fetch(bUrl.toString(), {
         method: 'HEAD',
         headers: { 'User-Agent': 'SentinelAI-Security-Auditor/2.0' },
-        signal: AbortSignal.timeout(3000),
+        signal: requestSignal(3000),
       });
 
       if (bRes.status === 200) {
@@ -253,7 +254,7 @@ export async function extractSourcesFromTarget(
             // Download and extract if it is a zip under 50MB.
             if (archive === 'ZIP' && cLen > 0 && cLen < 50 * 1024 * 1024) {
               try {
-                const fullRes = await fetch(bUrl.toString(), { signal: AbortSignal.timeout(15000) });
+                const fullRes = await fetch(bUrl.toString(), { signal: requestSignal(15000) });
                 if (fullRes.ok) {
                   const buf = Buffer.from(await fullRes.arrayBuffer());
                   const zip = new AdmZip(buf);
@@ -289,7 +290,7 @@ export async function extractSourcesFromTarget(
         const itemUrl = new URL(item.p, targetUrl);
         const res = await fetch(itemUrl.toString(), {
           headers: { 'User-Agent': 'SentinelAI-Security-Auditor/2.0' },
-          signal: AbortSignal.timeout(3500),
+          signal: requestSignal(3500),
         });
 
         if (res.status === 200) {
@@ -326,7 +327,7 @@ export async function extractSourcesFromTarget(
   try {
     const rootRes = await fetch(targetUrl.toString(), {
       headers: { 'User-Agent': 'SentinelAI-Security-Auditor/2.0' },
-      signal: AbortSignal.timeout(6000),
+      signal: requestSignal(6000),
     });
 
     if (rootRes.ok) {
@@ -374,7 +375,7 @@ export async function extractSourcesFromTarget(
         try {
           const mapRes = await fetch(mapUrl, {
             headers: { 'User-Agent': 'SentinelAI-Security-Auditor/2.0' },
-            signal: AbortSignal.timeout(4000),
+            signal: requestSignal(4000),
           });
 
           if (mapRes.status === 200) {
@@ -446,7 +447,7 @@ export async function extractSourcesFromTarget(
     try {
       const sRes = await fetch(sUrl, {
         headers: { 'User-Agent': 'SentinelAI-Security-Auditor/2.0' },
-        signal: AbortSignal.timeout(5000),
+        signal: requestSignal(5000),
       });
       if (sRes.ok) {
         const jsContent = await sRes.text();

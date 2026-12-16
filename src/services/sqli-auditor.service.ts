@@ -1,5 +1,6 @@
 import { RawToolFinding } from '../tools/security-tool.interface';
 import { HttpGateway } from '../scanner/http-gateway';
+import { requestSignal } from '../scanner/cancellation';
 
 /**
  * SentialAI — Active SQL Injection Auditor
@@ -87,7 +88,7 @@ export class SqliAuditorService {
         return res ? { status: res.status, body: res.body } : null;
       }
       try {
-        const res = await fetch(u, { method: 'GET', headers, signal: AbortSignal.timeout(6000), redirect: 'manual' });
+        const res = await fetch(u, { method: 'GET', headers, signal: requestSignal(6000), redirect: 'manual' });
         return { status: res.status, body: await res.text() };
       } catch {
         return null;

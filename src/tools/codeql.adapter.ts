@@ -4,6 +4,7 @@ import { SecurityToolAdapter, ToolInput, ToolExecutionResult, RawToolFinding, Se
 import { runProcess, lastLines, ProcessOptions, ProcessResult } from '../scanner/process-runner';
 import { runInWsl, wslHasTool, toWslPath, WSL_DISTRO } from '../scanner/wsl';
 import { resultsDir, notInstalled, skipped, ok, failed, hasSource } from '../scanner/adapter-helpers';
+import { ignoringCancellation } from '../scanner/cancellation';
 
 /** CodeQL languages that analyse straight from source (--build-mode=none), keyed by file extension. */
 const LANGUAGE_BY_EXT: Record<string, string> = {
@@ -108,7 +109,7 @@ export class CodeqlAdapter implements SecurityToolAdapter {
       }
     } finally {
       // Databases are large and only needed to produce the SARIF.
-      if (this.useWsl) await runInWsl('rm', ['-rf', dbRoot], {}, { timeoutMs: 120_000 }).catch(() => undefined);
+      if (this.useWsl) await ignoringCancellation(() => runInWsl('rm', ['-rf', dbRoot], {}, { timeoutMs: 120_000 })).catch(() => undefined);
       else try { fs.rmSync(dbRoot, { recursive: true, force: true }); } catch { /* best effort */ }
     }
 

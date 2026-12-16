@@ -4,6 +4,7 @@ import { SecurityToolAdapter, ToolInput, ToolExecutionResult, RawToolFinding } f
 import { runProcess, lastLines, ProcessOptions, ProcessResult } from '../scanner/process-runner';
 import { runInWsl, wslHasTool, toWslPath } from '../scanner/wsl';
 import { resultsDir, notInstalled, skipped, ok, failed } from '../scanner/adapter-helpers';
+import { requestSignal } from '../scanner/cancellation';
 
 const WORDLIST = '/opt/sential/wordlists/raft-small-directories.txt';
 const UA = 'SentialAI-Scanner/1.0 (authorized security assessment)';
@@ -109,7 +110,7 @@ export class FfufAdapter implements SecurityToolAdapter {
       const headers: Record<string, string> = { 'User-Agent': UA };
       if (input.sessionCookie) headers.Cookie = input.sessionCookie;
       if (input.authHeader) headers.Authorization = input.authHeader;
-      const res = await fetch(hit.url, { headers, redirect: 'follow', signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(hit.url, { headers, redirect: 'follow', signal: requestSignal(15_000) });
       status = res.status;
       type = res.headers.get('content-type') || '';
       if (/text|json|xml|html/i.test(type)) body = (await res.text()).slice(0, 200_000);

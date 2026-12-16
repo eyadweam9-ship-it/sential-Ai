@@ -5,6 +5,7 @@ import { promisify } from 'util';
 import { isInternalHostname } from './validator.service';
 import { isDemoHost } from '../config/env';
 import { evaluateScope, ScopeRule } from './scope.service';
+import { currentScanSignal, throwIfCancelled } from '../scanner/cancellation';
 
 const execFileAsync = promisify(execFile);
 
@@ -135,7 +136,9 @@ export async function safeFetchText(
 ): Promise<{ statusCode: number; body: string; responseTime: number; finalUrl: string }> {
   const start = Date.now();
   try {
+    throwIfCancelled();
     const controller = new AbortController();
+    const scan = currentScanSignal();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     const reqHeaders: Record<string, string> = {
@@ -151,7 +154,7 @@ export async function safeFetchText(
     };
 
     const res = await fetch(targetUrl.toString(), {
-      signal: controller.signal,
+      signal: scan ? AbortSignal.any([controller.signal, scan]) : controller.signal,
       headers: reqHeaders,
       redirect: 'follow',
     });

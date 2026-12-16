@@ -1,5 +1,6 @@
 import { RawToolFinding } from '../tools/security-tool.interface';
 import { HttpGateway } from '../scanner/http-gateway';
+import { requestSignal } from '../scanner/cancellation';
 
 /**
  * LfiCmdAuditorService
@@ -45,7 +46,7 @@ export class LfiCmdAuditorService {
         return r ? r.body : null;
       }
       try {
-        const res = await fetch(u, { method: 'GET', headers, signal: AbortSignal.timeout(5000) });
+        const res = await fetch(u, { method: 'GET', headers, signal: requestSignal(5000) });
         return await res.text();
       } catch {
         return null;

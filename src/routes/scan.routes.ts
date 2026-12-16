@@ -12,6 +12,7 @@ import { crawlWebsite, safeFetchText } from '../services/crawler.service';
 import { checkAuthorizationGate, extractHostname } from '../services/authorization.service';
 import { evaluateScope, normalizeScopePath, ScopeRule } from '../services/scope.service';
 import { orchestrateScan } from '../services/scan-orchestrator.service';
+import { cancelRunningScan, isScanRunning } from '../scanner/cancellation';
 import { countFilesAndLines } from '../utils/file-counter';
 import { optionalAuth, requireAuth, AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { ApiSpecImporterService } from '../services/api-spec-importer.service';
@@ -65,6 +66,46 @@ async function denyUnlessOwnsScan(req: Request, res: Response, scanId: number): 
 async function gateRefusal(req: Request, url: string): Promise<string | null> {
   const check = await checkAuthorizationGate(url, 'PRODUCTION', reqUser(req).id);
   return check.allowed ? null : (check.error || 'This target is not authorized for live testing.');
+}
+
+/**
+ * Scanning an existing target again needs the same live authorization as a first scan: the target must
+ * still be approved and the approval must not have passed its time limit. Uploaded source code has no
+ * host to authorize. Sends 403 and returns true when the scan may not start.
+ */
+async function denyUnlessTargetCleared(
+  res: Response,
+  target: { url: string; environment: string; targetType: string; isAuthorized: boolean; project: { userId: number } },
+): Promise<boolean> {
+  if (!target.isAuthorized) {
+    res.status(403).json({ success: false, gateBlocked: true, error: 'Target is not authorized for scanning.' });
+    return true;
+  }
+  if (target.targetType === 'FILE_ZIP') return false;
+  const gate = await checkAuthorizationGate(target.url, target.environment, target.project.userId);
+  if (gate.allowed) return false;
+  res.status(403).json({ success: false, gateBlocked: true, error: gate.error, authorizationStatus: gate.status });
+  return true;
+}
+
+/** Stops a scan that is still in progress: running tools are killed and the waiting ones never start. */
+async function cancelScan(req: Request, res: Response, scanId: number): Promise<void> {
+  if (await denyUnlessOwnsScan(req, res, scanId)) return;
+  const stopped = await prisma.scan.updateMany({
+    where: { id: scanId, status: { in: ['PENDING', 'QUEUED', 'VALIDATING', 'RUNNING', 'ANALYZING'] } },
+    data: { status: 'CANCELLED', endedAt: new Date() },
+  });
+  const scan = await prisma.scan.findUnique({ where: { id: scanId } });
+  if (stopped.count === 0 && scan?.status !== 'CANCELLED') {
+    res.status(409).json({ success: false, error: `Scan #${scanId} has already finished (${scan?.status}).`, scan });
+    return;
+  }
+  cancelRunningScan(scanId);
+  await prisma.scanTask.updateMany({
+    where: { scanId, status: { in: ['PENDING', 'QUEUED', 'RUNNING'] } },
+    data: { status: 'CANCELLED', errorMessage: 'Cancelled by user request.' },
+  });
+  res.status(200).json({ success: true, message: `Scan #${scanId} has been cancelled.`, scan });
 }
 
 /** Platform-wide settings (alert channels, the monitoring list) are for administrators only. */
@@ -524,7 +565,7 @@ scanRouter.post('/evaluate-scope', (req: Request, res: Response): void => {
 /**
  * Helper to ensure a target exists in database within user-isolated project workspace
  */
-async function getOrCreateTarget(options: {
+export async function getOrCreateTarget(options: {
   url: string;
   name?: string;
   environment: string;
@@ -532,6 +573,8 @@ async function getOrCreateTarget(options: {
   filePath?: string;
   scope?: string;
   isAuthorized: boolean;
+  /** When the owner's approval was given. A new scan uses it up; it does not renew it. */
+  authorizedAt?: Date | null;
   userId?: number | null;
   projectId?: number | null;
 }) {
@@ -567,6 +610,8 @@ async function getOrCreateTarget(options: {
   const targetIsAuthorized = isDevTarget || Boolean(existingDomainApproval) || Boolean(options.isAuthorized);
   const targetAuthStatus = isDevTarget ? 'APPROVED' : (existingDomainApproval ? existingDomainApproval.authorizationStatus : (targetIsAuthorized ? 'APPROVED' : 'PENDING'));
 
+  const approvedAt = isDevTarget ? new Date() : (options.authorizedAt || existingDomainApproval?.authorizedAt || new Date());
+
   let target = await prisma.target.findFirst({
     where: {
       projectId: project.id,
@@ -588,7 +633,7 @@ async function getOrCreateTarget(options: {
         isAuthorized: targetIsAuthorized,
         authorizationStatus: targetAuthStatus,
         authorizationMethod: existingDomainApproval?.authorizationMethod || (isDevTarget ? 'SAST_LOCAL' : 'WRITTEN'),
-        authorizedAt: targetIsAuthorized ? new Date() : null,
+        authorizedAt: targetIsAuthorized ? approvedAt : null,
         status: 'ACTIVE',
       },
     });
@@ -602,7 +647,7 @@ async function getOrCreateTarget(options: {
         scope: options.scope || target.scope,
         isAuthorized: targetIsAuthorized,
         authorizationStatus: targetAuthStatus,
-        authorizedAt: targetIsAuthorized ? new Date() : target.authorizedAt,
+        authorizedAt: targetIsAuthorized ? approvedAt : target.authorizedAt,
       },
     });
   }
@@ -711,6 +756,7 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
     // Authorization decision, carried to target creation so the stored record never claims an
     // authorization the gate did not actually grant. Dev (local SAST) is sandboxed and always allowed.
     let gateAllowed = isDevelopment;
+    let gateAuthorizedAt: Date | null | undefined;
 
     if (isDevelopment) {
       if (url && !filePath && !fileName && !optionalFilePath && !optionalFileName) {
@@ -769,6 +815,7 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
         return;
       }
       gateAllowed = true;
+      gateAuthorizedAt = gateCheck.authorizedAt;
     }
 
     // 3. Optional Source Code & Scan Profile Determination
@@ -813,6 +860,7 @@ scanRouter.post(['/create', '/start'], optionalAuth, async (req: Request, res: R
       filePath: isDevelopment ? targetLocation : (attachedCodePath || undefined),
       scope: JSON.stringify(scopeObj),
       isAuthorized: gateAllowed,
+      authorizedAt: gateAuthorizedAt,
       userId: currentUserId,
       projectId: effectiveProjectId,
     });
@@ -2069,6 +2117,12 @@ scanRouter.post('/:id/start', async (req: Request, res: Response): Promise<void>
   try {
     const scanId = Number(req.params.id);
     if (await denyUnlessOwnsScan(req, res, scanId)) return;
+    const scan = await prisma.scan.findUnique({ where: { id: scanId }, include: { target: { include: { project: true } } } });
+    if (!scan || await denyUnlessTargetCleared(res, scan.target)) return;
+    if (isScanRunning(scanId)) {
+      res.status(409).json({ success: false, error: `Scan #${scanId} is already running.` });
+      return;
+    }
 
     orchestrateScan(scanId).catch((err) => {
       console.error(`[Manual Start] Orchestration error for scan #${scanId}:`, err);
@@ -2095,16 +2149,7 @@ scanRouter.post('/cancel', async (req: Request, res: Response): Promise<void> =>
       res.status(400).json({ success: false, error: 'scanId is required.' });
       return;
     }
-    if (await denyUnlessOwnsScan(req, res, scanId)) return;
-    const updated = await prisma.scan.update({
-      where: { id: scanId },
-      data: { status: 'CANCELLED', endedAt: new Date() },
-    });
-    await prisma.scanTask.updateMany({
-      where: { scanId, status: { in: ['PENDING', 'QUEUED', 'RUNNING'] } },
-      data: { status: 'CANCELLED', errorMessage: 'Cancelled by user request.' },
-    });
-    res.status(200).json({ success: true, message: `Scan #${scanId} has been cancelled.`, scan: updated });
+    await cancelScan(req, res, scanId);
   } catch (error) {
     console.error('Cancel scan error:', error);
     res.status(500).json({ success: false, error: (error as Error).message });
@@ -2113,26 +2158,7 @@ scanRouter.post('/cancel', async (req: Request, res: Response): Promise<void> =>
 
 scanRouter.post('/:id/cancel', async (req: Request, res: Response): Promise<void> => {
   try {
-    const scanId = Number(req.params.id);
-    if (await denyUnlessOwnsScan(req, res, scanId)) return;
-    const updated = await prisma.scan.update({
-      where: { id: scanId },
-      data: {
-        status: 'CANCELLED',
-        endedAt: new Date(),
-      },
-    });
-
-    await prisma.scanTask.updateMany({
-      where: { scanId, status: { in: ['PENDING', 'QUEUED', 'RUNNING'] } },
-      data: { status: 'CANCELLED', errorMessage: 'Cancelled by user request.' },
-    });
-
-    res.status(200).json({
-      success: true,
-      message: `Scan #${scanId} has been cancelled.`,
-      scan: updated,
-    });
+    await cancelScan(req, res, Number(req.params.id));
   } catch (error) {
     console.error('Cancel scan error:', error);
     res.status(500).json({ success: false, error: (error as Error).message });
@@ -2148,17 +2174,14 @@ scanRouter.post('/rescan/:targetId', async (req: Request, res: Response): Promis
     const targetId = Number(req.params.targetId);
     const me = reqUser(req);
     const target = Number.isSafeInteger(targetId) && targetId > 0
-      ? await prisma.target.findFirst({ where: { id: targetId, ...(me.isAdmin ? {} : { project: { userId: me.id } }) } })
+      ? await prisma.target.findFirst({ where: { id: targetId, ...(me.isAdmin ? {} : { project: { userId: me.id } }) }, include: { project: true } })
       : null;
     if (!target) {
       res.status(404).json({ success: false, error: 'Target not found.' });
       return;
     }
 
-    if (!target.isAuthorized) {
-      res.status(403).json({ success: false, error: 'Target is not authorized for scanning.' });
-      return;
-    }
+    if (await denyUnlessTargetCleared(res, target)) return;
 
     // Create new scan linked to target
     const newScan = await prisma.scan.create({

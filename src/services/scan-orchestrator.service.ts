@@ -35,26 +35,51 @@ import { HttpGateway } from '../scanner/http-gateway';
 import { LoginService } from './login.service';
 import { auditIdor } from '../scanner/idor-auditor';
 import { auditExposedFiles } from '../scanner/exposed-files-auditor';
+import { auditResponseLeaks } from '../scanner/response-leak-auditor';
 import { SupplyChainAuditorService } from './supply-chain-auditor.service';
 import { correlateFindings } from './correlation.service';
 import { diffAgainstPreviousScan } from './scan-diff.service';
+import { cancellableSleep, cancelRunningScan, runCancellable, scanCancelled, throwIfCancelled } from '../scanner/cancellation';
 
 export const activeScanState = new Map<number, { activeTool: string; activeMessage: string; progress: number }>();
 
 async function updateScanProgress(scanId: number, progress: number, activeTool: string, activeMessage: string) {
+  throwIfCancelled();
   activeScanState.set(scanId, { activeTool, activeMessage, progress });
-  await prisma.scan.update({
-    where: { id: scanId },
+  const saved = await prisma.scan.updateMany({
+    where: { id: scanId, status: { not: 'CANCELLED' } },
     data: {
       progress,
       summaryJson: JSON.stringify({ activeTool, activeMessage }),
     },
   }).catch(() => null);
+  // Cancelled through another server process: the database is the only place we can learn that.
+  if (saved?.count === 0) cancelRunningScan(scanId);
+  throwIfCancelled();
 }
 
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const sleep = cancellableSleep;
 
-export async function orchestrateScan(scanId: number): Promise<void> {
+/** Closes a cancelled scan: what was found so far is kept, and nothing is left marked as running. */
+async function finishCancelledScan(scanId: number): Promise<void> {
+  await prisma.scanTask.updateMany({
+    where: { scanId, status: { in: ['PENDING', 'QUEUED', 'RUNNING'] } },
+    data: { status: 'CANCELLED', errorMessage: 'Cancelled by user request.', finishedAt: new Date() },
+  });
+  await prisma.scan.update({
+    where: { id: scanId },
+    data: { status: 'CANCELLED', endedAt: new Date() },
+  });
+  await deduplicateScanFindings(scanId);
+  console.log(`[ScanOrchestrator] Scan #${scanId} stopped: cancelled by user.`);
+}
+
+/** Runs a scan to its end, or until cancelRunningScan(scanId) stops it. */
+export function orchestrateScan(scanId: number): Promise<void> {
+  return runCancellable(scanId, () => executeScan(scanId));
+}
+
+async function executeScan(scanId: number): Promise<void> {
   const scan = await prisma.scan.findUnique({
     where: { id: scanId },
     include: { target: true },
@@ -72,8 +97,11 @@ export async function orchestrateScan(scanId: number): Promise<void> {
         status: 'RUNNING',
         progress: 15,
         startedAt: new Date(),
+        endedAt: null,
+        finishedAt: null,
       },
     });
+    throwIfCancelled();
 
     const target = scan.target;
     const isUrl = target.targetType === 'URL' || Boolean(target.url && target.url.startsWith('http'));
@@ -121,6 +149,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           hasSource = true;
         }
       } catch (zipErr) {
+        throwIfCancelled();
         console.warn('Orchestrator unpack notice:', (zipErr as Error).message);
       }
     }
@@ -144,6 +173,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           await normalizeAndSaveFindings(scanId, 'RECON_DISCOVERY', extractRes.findings);
         }
       } catch (extractErr) {
+        throwIfCancelled();
         console.warn('[ScanOrchestrator] Source extraction notice:', (extractErr as Error).message);
       }
     }
@@ -192,18 +222,21 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           await normalizeAndSaveFindings(scanId, 'ATTACK_SURFACE_DISCOVERY', attackSurface.findings);
         }
       } catch (surfaceErr) {
+        throwIfCancelled();
         console.warn('[ScanOrchestrator] Attack surface auto-discovery notice:', (surfaceErr as Error).message);
       }
 
       // Supply-chain hygiene (static, no network): typosquatting dependencies and end-of-life
       // container base images — weaknesses the CVE scanners (OSV/Trivy/npm audit) cannot match.
       try {
+        throwIfCancelled();
         const supplyFindings = await SupplyChainAuditorService.analyze(effectiveSourcePath);
         if (supplyFindings.length > 0) {
           console.log(`[ScanOrchestrator] Supply-chain auditor flagged ${supplyFindings.length} dependency/image issues.`);
           await normalizeAndSaveFindings(scanId, 'SUPPLY_CHAIN_AUDITOR', supplyFindings);
         }
       } catch (supplyErr) {
+        throwIfCancelled();
         console.warn('[ScanOrchestrator] Supply-chain auditor notice:', (supplyErr as Error).message);
       }
     }
@@ -251,6 +284,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
               console.warn(`[ScanOrchestrator] Auto-login did not establish a session: ${login.message}`);
             }
           } catch (loginErr) {
+            throwIfCancelled();
             console.warn('[ScanOrchestrator] Auto-login error:', (loginErr as Error).message);
           }
         }
@@ -258,6 +292,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
     } catch {}
 
     // 5. Plan Tasks
+    throwIfCancelled();
     let tasks = await prisma.scanTask.findMany({ where: { scanId } });
     if (tasks.length === 0 || (tasks.length > 0 && tasks.every(t => t.status === 'SKIPPED' || t.status === 'FAILED'))) {
       await prisma.scanTask.deleteMany({ where: { scanId } });
@@ -321,6 +356,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
     async function executeTool(toolName: string): Promise<boolean> {
       const task = eligibleTasks.find(t => t.toolName === toolName);
       if (!task) return false;
+      if (scanCancelled()) return false;
       const adapter = getToolAdapter(toolName);
       if (!adapter) {
         await prisma.scanTask.update({
@@ -365,6 +401,15 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           await normalizeAndSaveFindings(scanId, adapter.name, toSave);
         }
 
+        // Stopped part-way: whatever it had found is saved above, but the check did not finish.
+        if (scanCancelled()) {
+          await prisma.scanTask.update({
+            where: { id: task.id },
+            data: { status: 'CANCELLED', errorMessage: 'Cancelled by user request.', finishedAt },
+          });
+          return false;
+        }
+
         // A tool that reported why it could not run (not installed, nothing to scan) is SKIPPED,
         // never COMPLETED. The report must not claim a check ran when it did not.
         if (result.skippedReason) {
@@ -389,9 +434,14 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           return false;
         }
       } catch (err) {
+        const cancelled = scanCancelled();
         await prisma.scanTask.update({
           where: { id: task.id },
-          data: { status: 'FAILED', errorMessage: (err as Error).message, finishedAt: new Date() },
+          data: {
+            status: cancelled ? 'CANCELLED' : 'FAILED',
+            errorMessage: cancelled ? 'Cancelled by user request.' : (err as Error).message,
+            finishedAt: new Date(),
+          },
         });
         return false;
       }
@@ -505,6 +555,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           if (recon.homepage) toolInput.prefetchedHomepage = recon.homepage;
           console.log(`[ScanOrchestrator] Discovery: ${recon.coverage.pagesVisited} pages, ${recon.coverage.inputsFound} inputs, ${recon.coverage.apisFound} APIs, ${recon.coverage.requestsSent} requests sent.`);
         } catch (reconErr) {
+          throwIfCancelled();
           console.warn('[ScanOrchestrator] Site discovery notice:', (reconErr as Error).message);
         }
 
@@ -515,17 +566,20 @@ export async function orchestrateScan(scanId: number): Promise<void> {
             'Access Control Auditor',
             `Probing unauthenticated admin consoles, bypass headers, and credential leaks on ${target.url}...`
           );
+          throwIfCancelled();
           const accessAudit = await AccessControlAuditorService.audit(target.url, scanId, sessionCookie, authHeader);
           if (accessAudit.findings.length > 0) {
             console.log(`[ScanOrchestrator] Access Control Auditor identified ${accessAudit.findings.length} findings.`);
             await normalizeAndSaveFindings(scanId, 'ACCESS_CONTROL_AUDITOR', accessAudit.findings);
           }
         } catch (accessErr) {
+          throwIfCancelled();
           console.warn('[ScanOrchestrator] Access control audit notice:', (accessErr as Error).message);
         }
 
         // Exposed-file probe (read-only GETs): IaC files, security.txt and config left in the web root.
         try {
+          throwIfCancelled();
           const exposed = await auditExposedFiles(target.url, {
             environment: (target.environment || 'PRODUCTION').toUpperCase() as any,
             scope: parsedScope,
@@ -537,7 +591,22 @@ export async function orchestrateScan(scanId: number): Promise<void> {
             await normalizeAndSaveFindings(scanId, 'EXPOSED_FILES_AUDITOR', exposed.findings);
           }
         } catch (exposedErr) {
+          throwIfCancelled();
           console.warn('[ScanOrchestrator] Exposed-file audit notice:', (exposedErr as Error).message);
+        }
+
+        // Sensitive-data-in-response probe (read-only GETs of discovered endpoints): password hashes
+        // or whole user records returned to the client.
+        try {
+          throwIfCancelled();
+          const leaks = await auditResponseLeaks(auditGateway, discoveredUrls);
+          if (leaks.findings.length > 0) {
+            console.log(`[ScanOrchestrator] Response-leak auditor flagged ${leaks.findings.length} of ${leaks.checked} probed endpoints.`);
+            await normalizeAndSaveFindings(scanId, 'RESPONSE_LEAK_AUDITOR', leaks.findings);
+          }
+        } catch (leakErr) {
+          throwIfCancelled();
+          console.warn('[ScanOrchestrator] Response-leak audit notice:', (leakErr as Error).message);
         }
 
         // Horizontal access / IDOR: compare what a second logged-in user can read. Read-only (GET),
@@ -556,6 +625,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
               await normalizeAndSaveFindings(scanId, 'IDOR_AUDITOR', idor.findings);
             }
           } catch (idorErr) {
+            throwIfCancelled();
             console.warn('[ScanOrchestrator] IDOR audit notice:', (idorErr as Error).message);
           }
         }
@@ -570,6 +640,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           );
 
           // 1. GraphQL Introspection & Depth
+          throwIfCancelled();
           const gqlFindings = await GraphqlAuditorService.auditTarget(target.url, isProd);
           if (gqlFindings.length > 0) {
             await normalizeAndSaveFindings(scanId, 'GRAPHQL_AUDITOR', gqlFindings);
@@ -579,24 +650,28 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           const tokensToAudit: string[] = [];
           if (sessionCookie) tokensToAudit.push(sessionCookie);
           if (authHeader) tokensToAudit.push(authHeader);
+          throwIfCancelled();
           const jwtFindings = await JwtAuditorService.auditTokens(tokensToAudit, target.url);
           if (jwtFindings.length > 0) {
             await normalizeAndSaveFindings(scanId, 'JWT_AUDITOR', jwtFindings);
           }
 
           // 3. SSRF & Cloud Metadata
+          throwIfCancelled();
           const ssrfFindings = await SsrfAuditorService.auditEndpoint(target.url, 'url', isProd);
           if (ssrfFindings.length > 0) {
             await normalizeAndSaveFindings(scanId, 'SSRF_AUDITOR', ssrfFindings);
           }
 
           // 4. Prototype Pollution
+          throwIfCancelled();
           const protoFindings = await PrototypePollutionAuditorService.auditEndpoint(target.url, isProd);
           if (protoFindings.length > 0) {
             await normalizeAndSaveFindings(scanId, 'PROTOTYPE_POLLUTION_AUDITOR', protoFindings);
           }
 
           // 5. Insecure Direct Object Reference (IDOR)
+          throwIfCancelled();
           const idorFindings = await IdorAuditorService.auditEndpoint(target.url, sessionCookie, authHeader);
           if (idorFindings.length > 0) {
             await normalizeAndSaveFindings(scanId, 'IDOR_AUDITOR', idorFindings);
@@ -606,6 +681,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           //    injects payloads. On live sites this is left to Nuclei/ZAP passive checks.
           if (!isProd) {
             try {
+              throwIfCancelled();
               const formFindings = await FormFuzzerService.auditFormsAndParams(
                 target.url,
                 discoveredUrls,
@@ -619,28 +695,33 @@ export async function orchestrateScan(scanId: number): Promise<void> {
                 await normalizeAndSaveFindings(scanId, 'FORM_XSS_FUZZER', formFindings);
               }
             } catch (formErr) {
+              throwIfCancelled();
               console.warn('[ScanOrchestrator] Form fuzzer notice:', (formErr as Error).message);
             }
           }
 
           // 7. Direct SSL/TLS Raw Socket & Cipher Handshake
           try {
+            throwIfCancelled();
             const sslFindings = await SslCipherAuditorService.auditSslTls(target.url);
             if (sslFindings.length > 0) {
               await normalizeAndSaveFindings(scanId, 'SSL_TLS_AUDITOR', sslFindings);
             }
           } catch (sslErr) {
+            throwIfCancelled();
             console.warn('[ScanOrchestrator] SSL cipher auditor notice:', (sslErr as Error).message);
           }
 
           // 8. Server-Side Template Injection (SSTI) — injects payloads, so staging/dev only.
           if (!isProd) {
             try {
+              throwIfCancelled();
               const sstiFindings = await SstiAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd, auditGateway);
               if (sstiFindings.length > 0) {
                 await normalizeAndSaveFindings(scanId, 'SSTI_AUDITOR', sstiFindings);
               }
             } catch (sstiErr) {
+              throwIfCancelled();
               console.warn('[ScanOrchestrator] SSTI auditor notice:', (sstiErr as Error).message);
             }
           }
@@ -648,11 +729,13 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           // 9. Local File Inclusion (LFI) & OS Command Injection — injects payloads, staging/dev only.
           if (!isProd) {
             try {
+              throwIfCancelled();
               const lfiFindings = await LfiCmdAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd, auditGateway);
               if (lfiFindings.length > 0) {
                 await normalizeAndSaveFindings(scanId, 'LFI_CMD_AUDITOR', lfiFindings);
               }
             } catch (lfiErr) {
+              throwIfCancelled();
               console.warn('[ScanOrchestrator] LFI/CMD auditor notice:', (lfiErr as Error).message);
             }
           }
@@ -660,21 +743,25 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           // 9b. Active SQL Injection — error-based is a read-only single GET (safe on production);
           //     boolean-based blind runs only off production (handled inside the auditor).
           try {
+            throwIfCancelled();
             const sqliFindings = await SqliAuditorService.auditEndpoint(target.url, discoveredUrls, sessionCookie, authHeader, isProd, auditGateway);
             if (sqliFindings.length > 0) {
               await normalizeAndSaveFindings(scanId, 'SQLI_AUDITOR', sqliFindings);
             }
           } catch (sqliErr) {
+            throwIfCancelled();
             console.warn('[ScanOrchestrator] SQLi auditor notice:', (sqliErr as Error).message);
           }
 
           // 10. Cloud Storage Bucket Reconnaissance
           try {
+            throwIfCancelled();
             const cloudFindings = await CloudLeakAuditorService.auditCloudBuckets(target.url, isProd);
             if (cloudFindings.length > 0) {
               await normalizeAndSaveFindings(scanId, 'CLOUD_LEAK_AUDITOR', cloudFindings);
             }
           } catch (cloudErr) {
+            throwIfCancelled();
             console.warn('[ScanOrchestrator] Cloud leak auditor notice:', (cloudErr as Error).message);
           }
 
@@ -683,15 +770,18 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           //     with made-up default intents; it now runs only from an explicit per-scan intent list.
           if (!isProd && Array.isArray(scanIntents) && scanIntents.length > 0) {
             try {
+              throwIfCancelled();
               const intentReport = await SecurityIntentCompilerService.executeIntentAudit(target.url, scanIntents);
               if (intentReport.findings.length > 0) {
                 await normalizeAndSaveFindings(scanId, 'INTENT_COMPILER', intentReport.findings);
               }
             } catch (intentErr) {
+              throwIfCancelled();
               console.warn('[ScanOrchestrator] Intent compiler notice:', (intentErr as Error).message);
             }
           }
         } catch (modernErr) {
+          throwIfCancelled();
           console.warn('[ScanOrchestrator] Modern threat auditor notice:', (modernErr as Error).message);
         }
       }
@@ -743,6 +833,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
           await normalizeAndSaveFindings(scanId, 'DEEP_CODE_REASONING', aiReasoningFindings);
         }
       } catch (aiErr) {
+        throwIfCancelled();
         console.warn('[ScanOrchestrator] AI reasoning layer notice:', (aiErr as Error).message);
       }
     }
@@ -754,8 +845,8 @@ export async function orchestrateScan(scanId: number): Promise<void> {
       'Threat Intelligence',
       'Cross-tool correlation, deduplication & AI risk scoring...'
     );
-    await prisma.scan.update({
-      where: { id: scanId },
+    await prisma.scan.updateMany({
+      where: { id: scanId, status: { not: 'CANCELLED' } },
       data: { status: 'ANALYZING' },
     });
     await deduplicateScanFindings(scanId);
@@ -769,6 +860,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
         console.log(`[ScanOrchestrator] Correlation linked ${correlation.correlatedPairs} SAST/DAST pairs, confirmed ${correlation.confirmedByCode} live findings by code.`);
       }
     } catch (corrErr) {
+      throwIfCancelled();
       console.warn('[ScanOrchestrator] Correlation notice:', (corrErr as Error).message);
     }
 
@@ -777,6 +869,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
     try {
       scanDiff = await diffAgainstPreviousScan(scanId);
     } catch (diffErr) {
+      throwIfCancelled();
       console.warn('[ScanOrchestrator] Scan diff notice:', (diffErr as Error).message);
     }
 
@@ -813,16 +906,20 @@ export async function orchestrateScan(scanId: number): Promise<void> {
         }
       }
     } catch (verErr) {
+      throwIfCancelled();
       console.warn('[ScanOrchestrator] Token verification notice:', (verErr as Error).message);
     }
 
     const findings = await prisma.finding.findMany({ where: { scanId } });
     for (const f of findings.slice(0, 10)) {
+      throwIfCancelled();
       await analyzeFindingWithAI(scanId, f.id).catch(() => null);
     }
 
     // 9. Generate Final Security Assessment Report
+    throwIfCancelled();
     await generateScanReport(scanId);
+    throwIfCancelled();
 
     // 9.1 Omnichannel Alerts Broadcast for Critical Findings
     try {
@@ -838,6 +935,7 @@ export async function orchestrateScan(scanId: number): Promise<void> {
         }).catch(() => {});
       }
     } catch (alertErr) {
+      throwIfCancelled();
       console.warn('[ScanOrchestrator] Alert broadcast notice:', (alertErr as Error).message);
     }
 
@@ -868,8 +966,9 @@ export async function orchestrateScan(scanId: number): Promise<void> {
       completedAt: new Date().toISOString(),
     };
 
-    await prisma.scan.update({
-      where: { id: scanId },
+    // Conditional, so a cancel that arrives at the last moment is never overwritten.
+    const finished = await prisma.scan.updateMany({
+      where: { id: scanId, status: { not: 'CANCELLED' } },
       data: {
         status: finalStatus,
         progress: 100,
@@ -880,17 +979,19 @@ export async function orchestrateScan(scanId: number): Promise<void> {
     });
 
     activeScanState.delete(scanId);
+    if (finished.count === 0) return await finishCancelledScan(scanId);
     console.log(`[ScanOrchestrator] Scan #${scanId} completed with status: ${finalStatus}. Total findings: ${findings.length}`);
   } catch (error) {
+    activeScanState.delete(scanId);
+    if (scanCancelled()) return await finishCancelledScan(scanId);
     console.error(`[ScanOrchestrator] Fatal error during scan #${scanId}:`, error);
-    await prisma.scan.update({
-      where: { id: scanId },
+    await prisma.scan.updateMany({
+      where: { id: scanId, status: { not: 'CANCELLED' } },
       data: {
         status: 'FAILED',
         progress: 100,
         endedAt: new Date(),
       },
     });
-    activeScanState.delete(scanId);
   }
 }
