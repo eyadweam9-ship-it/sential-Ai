@@ -47,3 +47,17 @@ Thumbs.db
 .tools/
 .claude/
 
+
+# GP-1 documentation & reports — removed from GitHub, kept locally
+/documentation/
+/book-review/
+/public/reports/
+/public/*.docx
+/public/*.pdf
+/public/JuiceShop-Assessment-179-Report.png
+/public/JuiceShop-Scan-179-InProgress.png
+/public/sential-ai-gp1-section2-introduction.html
+/public/sential-ai-competitive-gap-audit.html
+/public/sential-ai-defense-guide-and-tools.html
+/public/sential-ai-gp1-complete-defense-book.html
+/public/sential-ai-master-system-report.html
